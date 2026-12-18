@@ -319,6 +319,7 @@ impl Table {
         self.dealer_play();
     }
 
+    #[inline(always)]
     fn action(&mut self, action: char) {
         match action {
             'H' => self.hit(),
