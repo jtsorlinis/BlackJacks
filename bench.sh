@@ -40,8 +40,8 @@ hyperfine --warmup 3 -L num_rounds $ROUNDS --export-json results.json \
 -n C++ "CPPBlackJack/build/bin/CPPBlackJack {num_rounds}" \
 -n "C++ (GCC)" "CPPBlackJack/build/bin/CPPBlackJack-gcc {num_rounds}" \
 -n Rust "RustBlackJack/target/release/rust_black_jack {num_rounds}" \
--n C# "dotnet CSharpBlackJack/bin/Release/net10.0/CSharpBlackJack.dll {num_rounds}" \
--n "C# (AOT)" "CSharpBlackJack/bin/Release/net10.0/osx-arm64/native/CSharpBlackJack {num_rounds}" \
+-n C# "dotnet CSharpBlackJack/bin/Release/net11.0/CSharpBlackJack.dll {num_rounds}" \
+-n "C# (AOT)" "CSharpBlackJack/bin/Release/net11.0/osx-arm64/native/CSharpBlackJack {num_rounds}" \
 -n Go "GoBlackJack/GoBlackJack {num_rounds}" \
 -n Node "node TSBlackJack/. {num_rounds}" \
 -n Bun "bun TSBlackJack/main.ts {num_rounds}" \

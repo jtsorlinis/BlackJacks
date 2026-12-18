@@ -1,4 +1,5 @@
 add_requires("mimalloc v3.3.2")
+set_languages("gnu23")
 
 target("CBlackJack")
 set_kind("binary")
