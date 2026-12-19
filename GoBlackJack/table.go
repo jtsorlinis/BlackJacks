@@ -213,26 +213,27 @@ func (t *Table) doubleBet() {
 func (t *Table) autoPlay() {
 	dealerUp := t.MDealer.UpCard()
 	for t.mCurrentPlayer < int32(len(t.MPlayers)) {
-		for !t.MPlayers[t.mCurrentPlayer].MIsDone {
+		player := t.MPlayers[t.mCurrentPlayer]
+		for !player.MIsDone {
 			// check if player just split
-			if len(t.MPlayers[t.mCurrentPlayer].MHand) == 1 {
+			if len(player.MHand) == 1 {
 				if verbose {
-					fmt.Println("Player " + t.MPlayers[t.mCurrentPlayer].MPlayerNum + " gets 2nd card after splitting")
+					fmt.Println("Player " + player.MPlayerNum + " gets 2nd card after splitting")
 				}
 				t.deal()
-				t.MPlayers[t.mCurrentPlayer].Evaluate()
+				player.Evaluate()
 			}
 
-			if t.MPlayers[t.mCurrentPlayer].MValue < 21 {
-				splitCardVal := t.MPlayers[t.mCurrentPlayer].CanSplit()
+			if player.MValue < 21 {
+				splitCardVal := player.CanSplit()
 				if splitCardVal == 11 {
 					t.splitAces()
 				} else if splitCardVal != 0 && (splitCardVal != 5 && splitCardVal != 10) {
 					t.action(getAction(splitCardVal, dealerUp, &t.MStratSplit))
-				} else if t.MPlayers[t.mCurrentPlayer].MIsSoft {
-					t.action(getAction(t.MPlayers[t.mCurrentPlayer].MValue, dealerUp, &t.MStratSoft))
+				} else if player.MIsSoft {
+					t.action(getAction(player.MValue, dealerUp, &t.MStratSoft))
 				} else {
-					t.action(getAction(t.MPlayers[t.mCurrentPlayer].MValue, dealerUp, &t.MStratHard))
+					t.action(getAction(player.MValue, dealerUp, &t.MStratHard))
 				}
 			} else {
 				t.stand()

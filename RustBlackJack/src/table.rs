@@ -284,8 +284,9 @@ impl Table {
                     self.deal();
                     self.m_players[self.m_currentplayer].evaluate();
                 }
-                if self.m_players[self.m_currentplayer].m_value < 21 {
-                    let split_player_val = self.m_players[self.m_currentplayer].can_split();
+                let player = &self.m_players[self.m_currentplayer];
+                if player.m_value < 21 {
+                    let split_player_val = player.can_split();
                     if split_player_val == 11 {
                         self.split_aces();
                     } else if split_player_val != 0
@@ -296,15 +297,15 @@ impl Table {
                             dealer_up,
                             self.m_strat_split,
                         ));
-                    } else if self.m_players[self.m_currentplayer].m_issoft {
+                    } else if player.m_issoft {
                         self.action(strategies::get_action(
-                            self.m_players[self.m_currentplayer].m_value,
+                            player.m_value,
                             dealer_up,
                             self.m_strat_soft,
                         ));
                     } else {
                         self.action(strategies::get_action(
-                            self.m_players[self.m_currentplayer].m_value,
+                            player.m_value,
                             dealer_up,
                             self.m_strat_hard,
                         ));

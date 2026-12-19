@@ -191,8 +191,8 @@ class Table:
     def auto_play(self):
         dealerupcard = self.dealer.up_card()
         while self.current_player < len(self.players):
-            while not self.players[self.current_player].is_done:
-                player = self.players[self.current_player]
+            player = self.players[self.current_player]
+            while not player.is_done:
                 if len(player.hand) == 1:
                     if VERBOSE:
                         print(

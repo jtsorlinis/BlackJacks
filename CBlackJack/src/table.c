@@ -213,34 +213,30 @@ __attribute__((always_inline)) void Table__auto_play(Table* self) {
   int dealer_up_card = Dealer__up_card(&self->m_dealer);
   while (self->m_current_player < self->m_players.size) {
     while (!self->m_players.items[self->m_current_player].m_is_done) {
+      Player* player = &self->m_players.items[self->m_current_player];
       // check if player just split
-      if (self->m_players.items[self->m_current_player].m_hand.size == 1) {
+      if (player->m_hand.size == 1) {
         if (verbose)
           printf("Player %s gets 2nd card after splitting\n",
-                 self->m_players.items[self->m_current_player].m_player_num);
+                 player->m_player_num);
         Table__deal(self);
-        Player__evaluate(&self->m_players.items[self->m_current_player]);
+        Player__evaluate(player);
       }
 
-      if (self->m_players.items[self->m_current_player].m_value < 21) {
-        int split_card_val =
-            Player__can_split(&self->m_players.items[self->m_current_player]);
+      if (player->m_value < 21) {
+        int split_card_val = Player__can_split(player);
         if (split_card_val == 11) {
           Table__split_aces(self);
         } else if (split_card_val != 0 && split_card_val != 5 &&
                    split_card_val != 10) {
           Table__action(self, get_action(split_card_val, dealer_up_card,
                                          self->m_strat_split));
-        } else if (self->m_players.items[self->m_current_player].m_is_soft) {
-          Table__action(
-              self,
-              get_action(self->m_players.items[self->m_current_player].m_value,
-                         dealer_up_card, self->m_strat_soft));
+        } else if (player->m_is_soft) {
+          Table__action(self, get_action(player->m_value, dealer_up_card,
+                                         self->m_strat_soft));
         } else {
-          Table__action(
-              self,
-              get_action(self->m_players.items[self->m_current_player].m_value,
-                         dealer_up_card, self->m_strat_hard));
+          Table__action(self, get_action(player->m_value, dealer_up_card,
+                                         self->m_strat_hard));
         }
       } else {
         Table__stand(self);

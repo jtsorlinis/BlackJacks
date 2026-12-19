@@ -212,29 +212,30 @@ namespace CSharpBlackJack
       var dealerUp = _dealer.UpCard();
       while (_currentPlayer < mPlayers.Count)
       {
-        while (!mPlayers[_currentPlayer].mIsDone)
+        var player = mPlayers[_currentPlayer];
+        while (!player.mIsDone)
         {
           // check if player just split
-          if (mPlayers[_currentPlayer].mHand.Count == 1)
+          if (player.mHand.Count == 1)
           {
             if (Program.Verbose)
-              Console.WriteLine("Player " + mPlayers[_currentPlayer].mPlayerNum +
+              Console.WriteLine("Player " + player.mPlayerNum +
                                 " gets 2nd card after splitting");
             Deal();
-            mPlayers[_currentPlayer].Evaluate();
+            player.Evaluate();
           }
 
-          if (mPlayers[_currentPlayer].mValue < 21)
+          if (player.mValue < 21)
           {
-            var splitCardVal = mPlayers[_currentPlayer].CanSplit();
+            var splitCardVal = player.CanSplit();
             if (splitCardVal == 11)
               SplitAces();
             else if (splitCardVal != 0 && splitCardVal != 5 && splitCardVal != 10)
               Action(Strategies.GetAction(splitCardVal, dealerUp, _stratSplit));
-            else if (mPlayers[_currentPlayer].mIsSoft)
-              Action(Strategies.GetAction(mPlayers[_currentPlayer].mValue, dealerUp, _stratSoft));
+            else if (player.mIsSoft)
+              Action(Strategies.GetAction(player.mValue, dealerUp, _stratSoft));
             else
-              Action(Strategies.GetAction(mPlayers[_currentPlayer].mValue, dealerUp, _stratHard));
+              Action(Strategies.GetAction(player.mValue, dealerUp, _stratHard));
           }
           else
           {

@@ -240,20 +240,19 @@ export default class Table {
   autoPlay(): void {
     const dealerUp = this.mDealer.upCard();
     while (this.mCurrentPlayer < this.mPlayers.length) {
-      while (!this.mPlayers[this.mCurrentPlayer].mIsDone) {
-        if (this.mPlayers[this.mCurrentPlayer].mHand.length === 1) {
+      const player = this.mPlayers[this.mCurrentPlayer];
+      while (!player.mIsDone) {
+        if (player.mHand.length === 1) {
           if (this.mVerbose) {
             console.log(
-              `Player ${
-                this.mPlayers[this.mCurrentPlayer].mPlayerNum
-              } gets 2nd card after splitting`
+              `Player ${player.mPlayerNum} gets 2nd card after splitting`
             );
           }
           this.deal();
-          this.mPlayers[this.mCurrentPlayer].evaluate();
+          player.evaluate();
         }
-        if (this.mPlayers[this.mCurrentPlayer].mValue < 21) {
-          const splitCardVal = this.mPlayers[this.mCurrentPlayer].canSplit();
+        if (player.mValue < 21) {
+          const splitCardVal = player.canSplit();
           if (splitCardVal === 11) {
             this.splitAces();
           } else if (
@@ -262,22 +261,10 @@ export default class Table {
             splitCardVal !== 10
           ) {
             this.action(getAction(splitCardVal, dealerUp, this.mStratSplit));
-          } else if (this.mPlayers[this.mCurrentPlayer].mIsSoft) {
-            this.action(
-              getAction(
-                this.mPlayers[this.mCurrentPlayer].mValue,
-                dealerUp,
-                this.mStratSoft
-              )
-            );
+          } else if (player.mIsSoft) {
+            this.action(getAction(player.mValue, dealerUp, this.mStratSoft));
           } else {
-            this.action(
-              getAction(
-                this.mPlayers[this.mCurrentPlayer].mValue,
-                dealerUp,
-                this.mStratHard
-              )
-            );
+            this.action(getAction(player.mValue, dealerUp, this.mStratHard));
           }
         } else {
           this.stand();

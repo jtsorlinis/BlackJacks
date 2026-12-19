@@ -214,19 +214,18 @@ void Table::split_aces() {
         m_players_[m_current_player_].evaluate();
       }
 
-      if (m_players_[m_current_player_].m_value_ < 21) {
-        auto split_card_val = m_players_[m_current_player_].can_split();
+      auto& player = m_players_[m_current_player_];
+      if (player.m_value_ < 21) {
+        auto split_card_val = player.can_split();
         if (split_card_val == 11) {
           split_aces();
         } else if (split_card_val != 0 &&
                    (split_card_val != 5 && split_card_val != 10)) {
           action(get_action(split_card_val, dealer_up_card, &m_strat_split_));
-        } else if (m_players_[m_current_player_].m_is_soft_) {
-          action(get_action(m_players_[m_current_player_].m_value_,
-                            dealer_up_card, &m_strat_soft_));
+        } else if (player.m_is_soft_) {
+          action(get_action(player.m_value_, dealer_up_card, &m_strat_soft_));
         } else {
-          action(get_action(m_players_[m_current_player_].m_value_,
-                            dealer_up_card, &m_strat_hard_));
+          action(get_action(player.m_value_, dealer_up_card, &m_strat_hard_));
         }
       } else {
         stand();
