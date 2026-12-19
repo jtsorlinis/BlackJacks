@@ -41,8 +41,8 @@ namespace CSharpBlackJack
 
       foreach (var player in table1.mPlayers)
         Console.WriteLine("Player " + player.mPlayerNum + " earnings: " + (int)player.mEarnings +
-                          "\t\tWin Percentage: " +
-                          (50 + player.mEarnings / ((double)rounds * betSize) * 50).ToString("F2") + "%");
+                          "\t\tReturn: " +
+                          (player.mEarnings / ((double)rounds * betSize) * 100).ToString("F2") + "%");
       Console.WriteLine("Casino earnings: " + (int)table1.mCasinoEarnings);
       Console.WriteLine("Played " + rounds + " rounds in " + timer.Elapsed.TotalSeconds.ToString("F3") + " seconds");
     }

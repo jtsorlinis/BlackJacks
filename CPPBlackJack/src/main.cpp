@@ -42,9 +42,9 @@ int main(const int argc, char* argv[]) {
   for (auto& player : table1.m_players_) {
     std::cout << "Player " << player.m_player_num_
               << " earnings: " << static_cast<int>(player.m_earnings_)
-              << "\t\tWin Percentage: "
-              << 50 + player.m_earnings_ /
-                          (static_cast<double>(rounds) * base_bet) * 50
+              << "\t\tReturn: "
+              << player.m_earnings_ /
+                     (static_cast<double>(rounds) * base_bet) * 100
               << "%\n";
   }
   std::cout << "Casino earnings: "

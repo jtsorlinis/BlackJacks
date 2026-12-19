@@ -138,7 +138,7 @@ __attribute__((always_inline)) void Table__clear(Table* self) {
 void Table__update_count(Table* self) {
   if (self->m_card_pile.m_cards.size > 51) {
     self->m_true_count =
-        self->m_running_count / (self->m_card_pile.m_cards.size / 52);
+        self->m_running_count * 52 / self->m_card_pile.m_cards.size;
   }
 }
 

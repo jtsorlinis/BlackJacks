@@ -112,9 +112,7 @@ class Table:
     def update_count(self):
         if len(self.cardpile.cards) > 51:
             # int() truncates toward zero like the other ports; // would floor
-            self.true_count = int(
-                self.running_count / (len(self.cardpile.cards) // 52)
-            )
+            self.true_count = int(self.running_count * 52 / len(self.cardpile.cards))
 
     def hit(self):
         if VERBOSE:

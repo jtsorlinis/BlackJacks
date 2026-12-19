@@ -164,7 +164,7 @@ impl Table {
 
     fn update_count(&mut self) {
         if self.m_cardpile.m_cards.len() > 51 {
-            self.m_truecount = self.m_runningcount / (self.m_cardpile.m_cards.len() as i32 / 52);
+            self.m_truecount = self.m_runningcount * 52 / self.m_cardpile.m_cards.len() as i32;
         }
     }
 

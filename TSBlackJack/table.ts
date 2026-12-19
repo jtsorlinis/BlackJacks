@@ -157,8 +157,7 @@ export default class Table {
       // | 0 truncates toward zero like the other ports' integer division;
       // Math.trunc can return -0, which kept Bun from treating it as an int
       this.mTrueCount =
-        (this.mRunningCount / Math.floor(this.mCardPile.mCards.length / 52)) |
-        0;
+        ((this.mRunningCount * 52) / this.mCardPile.mCards.length) | 0;
     }
   }
 

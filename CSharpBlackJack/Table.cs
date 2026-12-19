@@ -141,7 +141,7 @@ namespace CSharpBlackJack
 
     private void UpdateCount()
     {
-      if (mCardPile.mCards.Count > 51) _trueCount = _runningCount / (mCardPile.mCards.Count / 52);
+      if (mCardPile.mCards.Count > 51) _trueCount = _runningCount * 52 / mCardPile.mCards.Count;
     }
 
     private void Hit()

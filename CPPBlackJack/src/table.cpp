@@ -125,8 +125,8 @@ void Table::get_new_cards() {
 
 void Table::update_count() {
   if (m_card_pile_.m_cards_.size() > 51) {
-    m_true_count_ = m_running_count_ /
-                    (static_cast<int>(m_card_pile_.m_cards_.size()) / 52);
+    m_true_count_ = m_running_count_ * 52 /
+                    static_cast<int>(m_card_pile_.m_cards_.size());
   }
 }
 

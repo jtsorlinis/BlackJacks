@@ -36,8 +36,8 @@ def main():
             + str(player.player_num)
             + " earnings: "
             + str(int(player.earnings))
-            + "\t\tWin Percentage: "
-            + format(50 + player.earnings / (rounds * bet_size) * 50, ".2f")
+            + "\t\tReturn: "
+            + format(player.earnings / (rounds * bet_size) * 100, ".2f")
             + "%"
         )
     print("Casino earnings: " + str(int(table1.casino_earnings)))

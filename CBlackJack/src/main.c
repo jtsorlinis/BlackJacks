@@ -36,11 +36,11 @@ int main(int argc, char const *argv[]) {
   Table__clear(t);
 
   for (int i = 0; i < t->m_players.size; i++) {
-    printf("Player %s earnings: %d\t\tWin Percentage: %.2f%%\n",
+    printf("Player %s earnings: %d\t\tReturn: %.2f%%\n",
            t->m_players.items[i].m_player_num,
            (int)t->m_players.items[i].m_earnings,
-           50 + t->m_players.items[i].m_earnings /
-                    ((double)rounds * bet_size) * 50);
+           t->m_players.items[i].m_earnings /
+               ((double)rounds * bet_size) * 100);
   }
 
   printf("Casino earnings: %d\n", (int)t->m_casino_earnings);

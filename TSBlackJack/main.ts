@@ -47,8 +47,8 @@ for (let i = 0; i < t.mPlayers.length; i++) {
   console.log(
     `Player ${t.mPlayers[i].mPlayerNum} earnings: ${
       t.mPlayers[i].mEarnings
-    }\t\tWin Percentage: ${toFixed2(
-      50 + (t.mPlayers[i].mEarnings / (Rounds * BetSize)) * 50
+    }\t\tReturn: ${toFixed2(
+      (t.mPlayers[i].mEarnings / (Rounds * BetSize)) * 100
     )}%`
   );
 }

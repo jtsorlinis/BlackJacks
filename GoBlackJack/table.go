@@ -141,7 +141,7 @@ func (t *Table) clear() {
 
 func (t *Table) updateCount() {
 	if len(t.MCardPile.MCards) > 51 {
-		t.MTrueCount = t.MRunningCount / (int32(len(t.MCardPile.MCards)) / 52)
+		t.MTrueCount = t.MRunningCount * 52 / int32(len(t.MCardPile.MCards))
 	}
 }
 
