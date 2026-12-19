@@ -28,6 +28,11 @@ cd RustBlackJack
 cargo build --release
 cd ..
 
+echo "Building SwiftBlackJack"
+cd SwiftBlackJack
+xmake -y
+cd ..
+
 echo "Building TSBlackJack (Bun AOT)"
 cd TSBlackJack
 bun compile main.ts --outfile TSBlackJack
@@ -41,6 +46,7 @@ hyperfine --warmup 1 --min-runs 3 -L num_rounds $ROUNDS --export-json results.js
 -n C "CBlackJack/build/bin/CBlackJack {num_rounds}" \
 -n C++ "CPPBlackJack/build/bin/CPPBlackJack {num_rounds}" \
 -n Rust "RustBlackJack/target/release/rust_black_jack {num_rounds}" \
+-n Swift "SwiftBlackJack/build/bin/SwiftBlackJack {num_rounds}" \
 -n C# "dotnet CSharpBlackJack/bin/Release/net11.0/CSharpBlackJack.dll {num_rounds}" \
 -n "C# (AOT)" "CSharpBlackJack/bin/Release/net11.0/osx-arm64/native/CSharpBlackJack {num_rounds}" \
 -n Go "GoBlackJack/GoBlackJack {num_rounds}" \
