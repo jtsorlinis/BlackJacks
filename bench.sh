@@ -37,7 +37,7 @@ cd ..
 # the warmup runs fill the cache so Node isn't timed stripping types
 export NODE_COMPILE_CACHE="$(mktemp -d)"
 
-hyperfine --warmup 3 -L num_rounds $ROUNDS --export-json results.json \
+hyperfine --warmup 1 --min-runs 3 -L num_rounds $ROUNDS --export-json results.json \
 -n C "CBlackJack/build/bin/CBlackJack {num_rounds}" \
 -n C++ "CPPBlackJack/build/bin/CPPBlackJack {num_rounds}" \
 -n Rust "RustBlackJack/target/release/rust_black_jack {num_rounds}" \
