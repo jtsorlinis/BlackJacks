@@ -5,13 +5,11 @@ ROUNDS='1000000'
 echo "Building CBlackJack"
 cd CBlackJack
 xmake -y
-xmake build -y CBlackJack-gcc
 cd ..
 
 echo "Building CPPBlackJack"
 cd CPPBlackJack
 xmake -y
-xmake build -y CPPBlackJack-gcc
 cd ..
 
 echo "Building CSharpBlackJack"
@@ -30,21 +28,25 @@ cd RustBlackJack
 cargo build --release
 cd ..
 
+echo "Building TSBlackJack (Bun AOT)"
+cd TSBlackJack
+bun compile main.ts --outfile TSBlackJack
+cd ..
+
 # Node strips TypeScript types on every launch unless its compile cache is on;
 # the warmup runs fill the cache so Node isn't timed stripping types
 export NODE_COMPILE_CACHE="$(mktemp -d)"
 
 hyperfine --warmup 3 -L num_rounds $ROUNDS --export-json results.json \
 -n C "CBlackJack/build/bin/CBlackJack {num_rounds}" \
--n "C (GCC)" "CBlackJack/build/bin/CBlackJack-gcc {num_rounds}" \
 -n C++ "CPPBlackJack/build/bin/CPPBlackJack {num_rounds}" \
--n "C++ (GCC)" "CPPBlackJack/build/bin/CPPBlackJack-gcc {num_rounds}" \
 -n Rust "RustBlackJack/target/release/rust_black_jack {num_rounds}" \
 -n C# "dotnet CSharpBlackJack/bin/Release/net11.0/CSharpBlackJack.dll {num_rounds}" \
 -n "C# (AOT)" "CSharpBlackJack/bin/Release/net11.0/osx-arm64/native/CSharpBlackJack {num_rounds}" \
 -n Go "GoBlackJack/GoBlackJack {num_rounds}" \
 -n Node "node TSBlackJack/. {num_rounds}" \
 -n Bun "bun TSBlackJack/main.ts {num_rounds}" \
+-n "Bun (AOT)" "TSBlackJack/TSBlackJack {num_rounds}" \
 -n PyPy "pypy3 PyBlackJack/main.py {num_rounds}" \
 -n Python "python3 PyBlackJack/main.py {num_rounds}" \
 || exit 1
