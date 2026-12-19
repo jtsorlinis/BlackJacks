@@ -47,15 +47,6 @@ export const stratSplit: string[][] = [
   ["11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"],
 ];
 
-export const getAction = (
-  playerVal: number,
-  dealerVal: number,
-  strategy: string[]
-): string => {
-  const key = playerVal * 12 + dealerVal;
-  return strategy[key];
-};
-
 export const array2dToMap = (array: string[][]): string[] => {
   const temp: string[] = [];
   for (let row = 0; row < array.length; row++) {

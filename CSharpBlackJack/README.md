@@ -1,16 +1,16 @@
-# NETCoreBlackJack
+# CSharpBlackJack
 
-.NET Core version of PyBlackJack
+Run with .NET 11 from this directory.
 
-To run:
-
-```
-dotnet run -c release
+```sh
+dotnet run -c Release -- 1000000 42
 ```
 
-To run AOT: (Change win-x64 to platform if on Mac/Linux)
+For Native AOT on Apple silicon, run the following commands.
 
+```sh
+dotnet publish -c Release -r osx-arm64
+./bin/Release/net11.0/osx-arm64/publish/CSharpBlackJack 1000000 42
 ```
-dotnet publish -c release
-./bin/release/net7.0/win-x64/publish/CSharpBlackJack
-```
+
+The round count and seed are optional. See the [benchmark README](../README.md).

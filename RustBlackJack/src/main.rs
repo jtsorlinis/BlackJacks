@@ -1,65 +1,45 @@
-mod card;
-mod cardpile;
-mod dealer;
-mod deck;
-mod player;
+mod engine;
 mod strategies;
-mod table;
 
+use engine::{BET, simulate};
 use mimalloc::MiMalloc;
-use std::env;
-use std::time::Instant;
-use table::Table;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-pub const VERBOSE: bool = false;
+fn usage() -> ! {
+    eprintln!("Usage: rust_black_jack [rounds [seed]]");
+    std::process::exit(1)
+}
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
-
-    const NUM_PLAYERS: i32 = 5;
-    const NUM_DECKS: i32 = 8;
-    const BET_SIZE: i32 = 10;
-    const MIN_CARDS: usize = 52;
-
-    let mut rounds: i32 = 1000000;
-
-    if args.len() == 2 {
-        rounds = args[1].parse::<i32>().unwrap();
+    let mut args = std::env::args().skip(1);
+    let rounds: i32 = args
+        .next()
+        .map_or(1000000, |s| s.parse().unwrap_or_else(|_| usage()));
+    let seed = args.next().map_or_else(
+        || {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+        },
+        |s| s.parse().unwrap_or_else(|_| usage()),
+    );
+    if rounds <= 0 || args.next().is_some() {
+        usage()
     }
-
-    let mut table1 = Table::new(NUM_PLAYERS, NUM_DECKS, BET_SIZE, MIN_CARDS);
-    table1.m_cardpile.shuffle();
-
     let start = Instant::now();
-
-    for x in 1..rounds + 1 {
-        if VERBOSE {
-            println!("Round {}", x);
-        }
-        if !VERBOSE && rounds > 1000 && x % (rounds / 100) == 0 {
-            eprint!("\tProgress: {}%\r", x * 100 / rounds);
-        }
-
-        table1.start_round();
-        table1.check_earnings();
+    let earnings = simulate(rounds, seed);
+    let elapsed = start.elapsed();
+    for (i, amount) in earnings.iter().enumerate() {
+        let ret = *amount as f64 / (f64::from(rounds) * BET as f64) * 100.0;
+        println!("Player {} earnings: {amount}\t\tReturn: {ret:.2}%", i + 1);
     }
-
-    table1.clear();
-    for player in table1.m_players.iter() {
-        println!(
-            "Player {} earnings: {}\t\tReturn: {:.2}%",
-            player.m_playernum,
-            player.m_earnings as i32,
-            player.m_earnings / (f64::from(rounds) * f64::from(BET_SIZE)) * 100.0
-        );
-    }
-    println!("Casino earnings: {}", table1.m_casinoearnings as i32);
+    println!("Casino earnings: {}", -earnings.iter().sum::<i64>());
     println!(
-        "Played {} rounds in {:.3} seconds",
-        rounds,
-        start.elapsed().as_secs_f64()
+        "Played {rounds} rounds in {:.3} seconds",
+        elapsed.as_secs_f64()
     );
 }

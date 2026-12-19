@@ -1,12 +1,4 @@
-import Table from "./table.ts";
-
-const NumOfPlayers = 5;
-const NumOfDecks = 8;
-const BetSize = 10;
-const MinCards = 52;
-
-let Rounds = 1000000;
-const Verbose = false;
+import { BET, simulate } from "./engine.ts";
 
 // toFixed rounds exact binary ties (e.g. 51.625) away from zero, while the
 // other ports round them to even, so step those back a digit to match
@@ -19,40 +11,23 @@ const toFixed2 = (value: number): string => {
     : fixed;
 };
 
-if (process.argv.length === 3) {
-  Rounds = parseInt(process.argv[2], 10);
+const args = process.argv.slice(2);
+const rounds = Number(args[0] ?? 1000000);
+if (args.length > 2 || args.some(arg => !/^[0-9]+$/.test(arg))
+    || rounds < 1 || rounds > 0x7fffffff
+    || (args.length === 2 && BigInt(args[1]) >= 1n << 64n)) {
+  console.error("Usage: main.ts [rounds [seed]]");
+  process.exit(1);
 }
-
-const t = new Table(NumOfPlayers, NumOfDecks, BetSize, MinCards, Verbose);
-t.mCardPile.shuffle();
-
-const start = Date.now();
-
-let x = 0;
-while (x++ < Rounds) {
-  if (Verbose) {
-    console.log(`Round ${x}`);
-  }
-  if (!Verbose && Rounds > 1000 && x % Math.floor(Rounds / 100) === 0) {
-    process.stderr.write(`\tProgress: ${Math.floor((x * 100) / Rounds)}%\r`);
-  }
-
-  t.startRound();
-  t.checkEarnings();
+const seed = args.length === 2 ? BigInt(args[1]) : undefined;
+const start = performance.now();
+const earnings = simulate(rounds, seed);
+const seconds = (performance.now() - start) / 1000;
+let casino = 0;
+for (const [i, amount] of earnings.entries()) {
+  casino -= amount;
+  const percent = toFixed2(amount / (rounds * BET) * 100);
+  console.log(`Player ${i + 1} earnings: ${amount}\t\tReturn: ${percent}%`);
 }
-
-t.clear();
-
-for (let i = 0; i < t.mPlayers.length; i++) {
-  console.log(
-    `Player ${t.mPlayers[i].mPlayerNum} earnings: ${
-      t.mPlayers[i].mEarnings
-    }\t\tReturn: ${toFixed2(
-      (t.mPlayers[i].mEarnings / (Rounds * BetSize)) * 100
-    )}%`
-  );
-}
-console.log(`Casino earnings: ${t.mCasinoEarnings}`);
-console.log(
-  `Played ${Rounds} rounds in ${((Date.now() - start) / 1000).toFixed(3)} seconds`
-);
+console.log(`Casino earnings: ${casino}`);
+console.log(`Played ${rounds} rounds in ${seconds.toFixed(3)} seconds`);

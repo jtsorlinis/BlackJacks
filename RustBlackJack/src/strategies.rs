@@ -57,11 +57,6 @@ static STRAT_SPLIT: LazyLock<Vec<Vec<&str>>> = LazyLock::new(|| {
     ]
 });
 
-pub fn get_action(player_val: i32, dealer_val: i32, strategy: &[char]) -> char {
-    let key = player_val * 12 + dealer_val;
-    *strategy.get(key as usize).unwrap()
-}
-
 pub fn vec_to_map(vec: &[Vec<&'static str>]) -> Vec<char> {
     let mut temp = vec![' '; 300];
     for row in 0..vec.len() {

@@ -7,43 +7,26 @@ func fixed(_ value: Double, _ digits: Int32) -> String {
 }
 
 func main() {
-    let numOfPlayers = 5
-    let numOfDecks = 8
-    let betSize = 10
-    let minCards = 52
-
-    var rounds = 1000000
-
-    if CommandLine.arguments.count == 2 {
-        rounds = Int(CommandLine.arguments[1])!
+    let args = CommandLine.arguments
+    guard args.count <= 3,
+          let rounds = Int(args.count > 1 ? args[1] : "1000000"),
+          rounds > 0, rounds <= Int32.max,
+          let seed = UInt64(args.count > 2 ? args[2] : String(time(nil))) else {
+        fputs("Usage: SwiftBlackJack [rounds [seed]]\n", stderr)
+        exit(1)
     }
-
-    var table1 = Table(numOfPlayers, numOfDecks, betSize, minCards)
-    table1.mCardPile.shuffle()
 
     let clock = ContinuousClock()
     let start = clock.now
-
-    for x in 1..<rounds + 1 {
-        if verbose {
-            print("Round \(x)")
-        }
-        if !verbose && rounds > 1000 && x % (rounds / 100) == 0 {
-            fputs("\tProgress: \(x * 100 / rounds)%\r", stderr)
-        }
-
-        table1.startRound()
-        table1.checkEarnings()
-    }
-
-    table1.clear()
-
-    for player in table1.mPlayers {
-        print("Player \(player.mPlayerNum) earnings: \(Int(player.mEarnings))\t\tReturn: \(fixed(player.mEarnings / (Double(rounds) * Double(betSize)) * 100, 2))%")
-    }
-    print("Casino earnings: \(Int(table1.mCasinoEarnings))")
+    var engine = Engine()
+    let earnings = engine.simulate(rounds, seed)
     let elapsed = start.duration(to: clock.now).components
     let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) * 1e-18
+    for (i, amount) in earnings.enumerated() {
+        let percent = Double(amount) / (Double(rounds) * Double(bet)) * 100
+        print("Player \(i + 1) earnings: \(amount)\t\tReturn: \(fixed(percent, 2))%")
+    }
+    print("Casino earnings: \(-earnings.reduce(0, +))")
     print("Played \(rounds) rounds in \(fixed(seconds, 3)) seconds")
 }
 

@@ -1,50 +1,29 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Globalization;
+using CSharpBlackJack;
 
-namespace CSharpBlackJack
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+int rounds = 1_000_000;
+ulong seed = (ulong)DateTime.UtcNow.Ticks;
+if (args.Length > 2 ||
+    (args.Length >= 1 && (!int.TryParse(args[0], NumberStyles.None, null, out rounds) || rounds <= 0)) ||
+    (args.Length == 2 && !ulong.TryParse(args[1], NumberStyles.None, null, out seed)))
 {
-  internal static class Program
-  {
-    public const bool Verbose = false;
-
-    private static void Main(string[] args)
-    {
-      const int numOfPlayers = 5;
-      const int numOfDecks = 8;
-      const int betSize = 10;
-      const int minCards = 52;
-
-      var rounds = 1000000;
-
-      if (args.Length == 1) rounds = int.Parse(args[0]);
-      CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-
-      var table1 = new Table(numOfPlayers, numOfDecks, betSize, minCards);
-      table1.mCardPile.Shuffle();
-
-      var timer = new Stopwatch();
-      timer.Start();
-
-      var x = 0;
-      while (x++ < rounds)
-      {
-        if (Verbose) Console.WriteLine("Round " + x);
-        if (!Verbose && rounds > 1000 && x % (rounds / 100) == 0)
-          Console.Error.Write("\tProgress: " + x * 100 / rounds + "%\r");
-
-        table1.StartRound();
-        table1.CheckEarnings();
-      }
-
-      table1.Clear();
-
-      foreach (var player in table1.mPlayers)
-        Console.WriteLine("Player " + player.mPlayerNum + " earnings: " + (int)player.mEarnings +
-                          "\t\tReturn: " +
-                          (player.mEarnings / ((double)rounds * betSize) * 100).ToString("F2") + "%");
-      Console.WriteLine("Casino earnings: " + (int)table1.mCasinoEarnings);
-      Console.WriteLine("Played " + rounds + " rounds in " + timer.Elapsed.TotalSeconds.ToString("F3") + " seconds");
-    }
-  }
+  Console.Error.WriteLine("Usage: CSharpBlackJack [rounds [seed]]");
+  return 1;
 }
+
+var timer = Stopwatch.StartNew();
+var earnings = new Engine().Simulate(rounds, seed);
+timer.Stop();
+long casino = 0;
+for (int i = 0; i < earnings.Length; i++)
+{
+  casino -= earnings[i];
+  double percent = earnings[i] / ((double)rounds * Engine.Bet) * 100;
+  Console.WriteLine($"Player {i + 1} earnings: {earnings[i]}\t\tReturn: {percent:F2}%");
+}
+Console.WriteLine($"Casino earnings: {casino}");
+Console.WriteLine($"Played {rounds} rounds in {timer.Elapsed.TotalSeconds:F3} seconds");
+return 0;

@@ -48,10 +48,6 @@ enum Strategies {
         ["11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"],
     ]
 
-    static func getAction(_ playerVal: Int, _ dealerVal: Int, _ strategy: [Unicode.Scalar]) -> Unicode.Scalar {
-        strategy[playerVal * 12 + dealerVal]
-    }
-
     static func arrayToMap(_ array: [[String]]) -> [Unicode.Scalar] {
         var temp = [Unicode.Scalar](repeating: " ", count: 300)
         for row in array.indices {

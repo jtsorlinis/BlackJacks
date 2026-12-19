@@ -52,11 +52,6 @@ var stratSplit = [][]string{
 	{"11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"},
 }
 
-func getAction(playerVal int32, dealerVal int32, strategy *[]byte) byte {
-	var key = playerVal*12 + dealerVal
-	return (*strategy)[key]
-}
-
 func array2dToMap(array [][]string) []byte {
 	temp := make([]byte, 300)
 	for row := range array {

@@ -1,52 +1,55 @@
-#include <stdbool.h>
+#include "engine.h"
+
+#include "strategies.h"
+
+#include <errno.h>
+#include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
-#include "cardpile.h"
-#include "player.h"
-#include "table.h"
-#include "vector.h"
+static void usage(void) {
+  fprintf(stderr, "Usage: CBlackJack [rounds [seed]]\n");
+  exit(EXIT_FAILURE);
+}
 
-const int num_players = 5;
-const int num_decks = 8;
-const int bet_size = 10;
-const int min_cards = 52;
+static uint64_t number(const char *arg, uint64_t max) {
+  char *end;
+  errno = 0;
+  uint64_t n = strtoull(arg, &end, 10);
+  if (errno || *arg < '0' || *arg > '9' || *end || n > max) usage();
+  return n;
+}
 
-int rounds = 1000000;
-
-int main(int argc, char const *argv[]) {
-  if (argc == 2) rounds = atoi(argv[1]);
-
-  Table *t = Table__new(num_players, num_decks, bet_size, min_cards);
-  CardPile__shuffle(&t->m_card_pile);
-
+int main(int argc, char **argv) {
+  if (argc > 3) usage();
+  int rounds = argc > 1 ? number(argv[1], INT_MAX) : 1000000;
+  uint64_t seed = argc > 2 ? number(argv[2], UINT64_MAX) : (uint64_t)time(NULL);
+  if (!rounds) usage();
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);
+  char *hard = array_to_map(strat_hard, 21);
+  char *soft = array_to_map(strat_soft, 10);
+  char *pairs = array_to_map(strat_split, 9);
+  init_tables((Charts){hard, soft, pairs});
+  free(hard);
+  free(soft);
+  free(pairs);
 
-  for (int x = 1; x <= rounds; x++) {
-    if (verbose) printf("Round %d\n", x);
-    if (!verbose && rounds > 1000 && x % (rounds / 100) == 0) {
-      fprintf(stderr, "\tProgress: %d%%\r", x * 100 / rounds);
-    }
-
-    Table__start_round(t);
-    Table__check_earnings(t);
-  }
-
-  Table__clear(t);
-
-  for (int i = 0; i < t->m_players.size; i++) {
-    printf("Player %s earnings: %d\t\tReturn: %.2f%%\n",
-           t->m_players.items[i].m_player_num,
-           (int)t->m_players.items[i].m_earnings,
-           t->m_players.items[i].m_earnings /
-               ((double)rounds * bet_size) * 100);
-  }
-
-  printf("Casino earnings: %d\n", (int)t->m_casino_earnings);
+  Results results = {0};
+  while (results.rounds < rounds) play_shoe(&seed, &results, rounds);
   clock_gettime(CLOCK_MONOTONIC, &end);
+
+  int64_t casino = 0;
+  for (int i = 0; i < PLAYERS; i++) {
+    int64_t earnings = results.earnings[i];
+    casino -= earnings;
+    printf("Player %d earnings: %" PRId64 "\t\tReturn: %.2f%%\n",
+           i + 1, earnings, earnings / ((double)rounds * BET) * 100);
+  }
+  printf("Casino earnings: %" PRId64 "\n", casino);
   printf("Played %d rounds in %.3f seconds\n", rounds,
          (end.tv_sec - start.tv_sec) + (end.tv_nsec - start.tv_nsec) / 1e9);
-
   return 0;
 }

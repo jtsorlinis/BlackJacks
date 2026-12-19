@@ -46,12 +46,7 @@ const char* strat_split[][11] = {
     {"9", "P", "P", "P", "P", "P", "S", "P", "P", "S", "S"},
     {"11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"}};
 
-const char get_action(int player_val, int dealer_val, char* strategy) {
-  int key = player_val * 12 + dealer_val;
-  return strategy[key];
-}
-
-char* array_to_map(const char* array[][11], int rows) {
+static char* array_to_map(const char* array[][11], int rows) {
   char* temp = malloc(sizeof(char) * 300);
   for (int row = 0; row < rows; row++) {
     for (int col = 0; col < 11; col++) {

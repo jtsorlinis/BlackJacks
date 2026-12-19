@@ -1,57 +1,43 @@
+#include <charconv>
 #include <chrono>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <mimalloc-new-delete.h>
+#include <string_view>
 
-#include "player.h"
-#include "table.h"
+#include "engine.h"
 
-using namespace std::chrono;
+[[noreturn]] static void usage() {
+  std::cerr << "Usage: CPPBlackJack [rounds [seed]]\n";
+  std::exit(EXIT_FAILURE);
+}
 
-int num_of_players = 5;
-int num_of_decks = 8;
-int base_bet = 10;
-int min_cards = 52;
+template <typename T>
+static T parse(std::string_view text) {
+  T n;
+  auto end = text.data() + text.size();
+  auto [ptr, ec] = std::from_chars(text.data(), end, n);
+  if (ec != std::errc{} || ptr != end) usage();
+  return n;
+}
 
-int rounds = 1000000;
-
-int main(const int argc, char* argv[]) {
-  if (argc == 2) {
-    rounds = strtol(argv[1], nullptr, 10);
-  }
-
-  Table table1(num_of_players, num_of_decks, base_bet, min_cards);
-  table1.m_card_pile_.shuffle();
+int main(int argc, char** argv) {
+  using namespace std::chrono;
+  int rounds = argc > 1 ? parse<int>(argv[1]) : 1000000;
+  if (argc > 3 || rounds <= 0) usage();
+  auto seed = argc > 2 ? parse<uint64_t>(argv[2])
+                       : uint64_t(system_clock::now().time_since_epoch().count());
+  auto start = steady_clock::now();
+  auto earnings = simulate(rounds, seed);
+  duration<double> elapsed = steady_clock::now() - start;
+  int64_t casino = 0;
   std::cout << std::fixed << std::setprecision(2);
-  const auto start = high_resolution_clock::now();
-
-  auto x = 0;
-  while (x++ < rounds) {
-    if (verbose) {
-      std::cout << "Round " << x << "\n";
-    }
-    if (verbose == 0 && rounds > 1000 && x % (rounds / 100) == 0) {
-      std::cerr << "\tProgress: " << 100 * x / rounds << "%\r";
-    }
-
-    table1.start_round();
-    table1.check_earnings();
+  for (int i = 0; i < PLAYERS; ++i) {
+    casino -= earnings[i];
+    std::cout << "Player " << i + 1 << " earnings: " << earnings[i]
+              << "\t\tReturn: " << earnings[i] / (double(rounds) * BET) * 100 << "%\n";
   }
-  table1.clear();
-
-  for (auto& player : table1.m_players_) {
-    std::cout << "Player " << player.m_player_num_
-              << " earnings: " << static_cast<int>(player.m_earnings_)
-              << "\t\tReturn: "
-              << player.m_earnings_ /
-                     (static_cast<double>(rounds) * base_bet) * 100
-              << "%\n";
-  }
-  std::cout << "Casino earnings: "
-            << static_cast<int>(table1.m_casino_earnings_) << "\n";
-
-  const auto duration =
-      duration_cast<milliseconds>(high_resolution_clock::now() - start);
-  std::cout << "Played " << x - 1 << " rounds in " << std::setprecision(3)
-            << duration.count() / 1000.0 << " seconds\n";
+  std::cout << "Casino earnings: " << casino << "\nPlayed " << rounds
+            << " rounds in " << std::setprecision(3) << elapsed.count() << " seconds\n";
 }

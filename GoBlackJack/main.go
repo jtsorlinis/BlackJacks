@@ -7,46 +7,37 @@ import (
 	"time"
 )
 
-const numPlayers int32 = 5
-const numDecks int32 = 8
-const betSize int32 = 10
-const minCards int32 = 52
-
-var rounds = 1000000
-
-const verbose bool = false
+func usage() {
+	fmt.Fprintln(os.Stderr, "Usage: GoBlackJack [rounds [seed]]")
+	os.Exit(1)
+}
 
 func main() {
-	// f, _ := os.Create("test.prof")
-	// pprof.StartCPUProfile(f)
-	// defer pprof.StopCPUProfile()
-
-	if len(os.Args) == 2 {
-		rounds, _ = strconv.Atoi(os.Args[1])
+	rounds, seed := 1000000, uint64(time.Now().Unix())
+	if len(os.Args) > 3 {
+		usage()
 	}
-
-	table1 := NewTable(numPlayers, numDecks, betSize, minCards)
-	table1.MCardPile.Shuffle()
-
+	if len(os.Args) >= 2 {
+		n, err := strconv.ParseUint(os.Args[1], 10, 31)
+		if err != nil || n == 0 {
+			usage()
+		}
+		rounds = int(n)
+	}
+	if len(os.Args) == 3 {
+		var err error
+		seed, err = strconv.ParseUint(os.Args[2], 10, 64)
+		if err != nil {
+			usage()
+		}
+	}
 	start := time.Now()
-
-	rounds32 := int32(rounds)
-	for x := int32(1); x <= rounds32; x++ {
-		if verbose {
-			fmt.Println("Round " + fmt.Sprint(x))
-		}
-		if !verbose && rounds > 1000 && x%(rounds32/100) == 0 {
-			print("\tProgress: " + fmt.Sprint(x*100/rounds32) + "%\r")
-		}
-
-		table1.StartRound()
-		table1.CheckEarnings()
+	balances := simulate(rounds, seed)
+	elapsed := time.Since(start)
+	var casino int64
+	for i, amount := range balances {
+		casino -= amount
+		fmt.Printf("Player %d earnings: %d\t\tReturn: %.2f%%\n", i+1, amount, float64(amount)/(float64(rounds)*bet)*100)
 	}
-	table1.clear()
-
-	for _, player := range table1.MPlayers {
-		fmt.Printf("Player %s earnings: %d\t\tReturn: %.2f%%\n", player.MPlayerNum, int32(player.MEarnings), player.MEarnings/(float64(rounds)*float64(betSize))*100)
-	}
-	fmt.Printf("Casino earnings: %d\n", int32(table1.MCasinoEarnings))
-	fmt.Printf("Played %d rounds in %.3f seconds\n", rounds, time.Since(start).Seconds())
+	fmt.Printf("Casino earnings: %d\nPlayed %d rounds in %.3f seconds\n", casino, rounds, elapsed.Seconds())
 }

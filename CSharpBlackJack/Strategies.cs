@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-
-namespace CSharpBlackJack
+﻿namespace CSharpBlackJack
 {
   internal static class Strategies
   {
@@ -52,12 +50,6 @@ namespace CSharpBlackJack
             {"9", "P", "P", "P", "P", "P", "S", "P", "P", "S", "S"},
             {"11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"}
         };
-
-    public static char GetAction(int playerVal, int dealerVal, char[] strategy)
-    {
-      var key = playerVal * 12 + dealerVal;
-      return strategy[key];
-    }
 
     public static char[] Array2dToMap(string[,] array)
     {

@@ -48,19 +48,6 @@ STRAT_SPLIT = [
 ]
 
 
-def get_action(playerval, dealerval, strategy):
-    key = playerval * 12 + dealerval
-    return strategy[key]
-
-
-# def readArray(file):
-#     file = open(file).read()
-#     array = []
-#     for row in file.split("\n"):
-#         array += [row.split(" ")]
-#     return array
-
-
 def array_to_dict(array):
     temp = [0]*300
     for row, _ in enumerate(array):
@@ -71,7 +58,3 @@ def array_to_dict(array):
                 key = playerval * 12 + dealerval
                 temp[int(key)] = array[row][col]
     return temp
-
-
-# def fileToDict(file):
-#     return ArrayToDict(readArray(file))

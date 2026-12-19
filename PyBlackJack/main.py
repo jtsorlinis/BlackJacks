@@ -1,54 +1,26 @@
-import time
 import sys
-from table import Table, VERBOSE
+import time
+
+from engine import BET, simulate
 
 
 def main():
+    args = sys.argv[1:]
+    if len(args) > 2 or any(not (s.isascii() and s.isdecimal()) for s in args):
+        sys.exit("Usage: main.py [rounds [seed]]")
+    rounds = int(args[0]) if args else 1_000_000
+    seed = int(args[1]) if len(args) == 2 else None
+    if not 1 <= rounds <= 0x7fffffff or (seed is not None and seed >= 1 << 64):
+        sys.exit("Usage: main.py [rounds [seed]]")
 
-    players = 5
-    decks = 8
-    bet_size = 10
-    min_cards = 52
-
-    rounds = 1000000
-
-    if len(sys.argv) == 2:
-        rounds = int(sys.argv[1])
-
-    table1 = Table(players, decks, bet_size, min_cards)
-    table1.cardpile.shuffle()
-
-    start_time = time.perf_counter()
-    for x in range(1, rounds + 1):
-        if VERBOSE:
-            print("Round " + str(x))
-        if not VERBOSE and rounds > 1000 and x % (rounds // 100) == 0:
-            print("\tProgress: " + str(x * 100 // rounds) + "%",
-                  end="\r", file=sys.stderr, flush=True)
-        table1.start_round()
-        table1.check_earnings()
-
-    table1.clear()
-
-    for player in table1.players:
-        print(
-            "Player "
-            + str(player.player_num)
-            + " earnings: "
-            + str(int(player.earnings))
-            + "\t\tReturn: "
-            + format(player.earnings / (rounds * bet_size) * 100, ".2f")
-            + "%"
-        )
-    print("Casino earnings: " + str(int(table1.casino_earnings)))
-
-    print(
-        "Played "
-        + str(rounds)
-        + " rounds in "
-        + format(time.perf_counter() - start_time, ".3f")
-        + " seconds"
-    )
+    start = time.perf_counter()
+    earnings = simulate(rounds, seed)
+    seconds = time.perf_counter() - start
+    for seat, amount in enumerate(earnings, 1):
+        percent = amount / (rounds * BET) * 100
+        print(f"Player {seat} earnings: {amount}\t\tReturn: {percent:.2f}%")
+    print(f"Casino earnings: {-sum(earnings)}")
+    print(f"Played {rounds} rounds in {seconds:.3f} seconds")
 
 
 if __name__ == "__main__":
