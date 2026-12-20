@@ -25,9 +25,12 @@ typedef struct {
   int8_t count;
 } Step;
 
+// Pad lookup rows to a power of two for indexing by state and card.
+typedef Step Row[16];
+
 typedef struct {
-  Step open[RANKS][RANKS];
-  Step draw[STATES][RANKS];
+  Row open[RANKS];
+  Row draw[STATES];
   uint8_t no_split[RANKS];
 } Strategy;
 
@@ -146,14 +149,19 @@ static inline unsigned index_below(uint64_t *seed, unsigned n) {
 
 void shuffle(Shoe *shoe, uint64_t *seed) {
   memcpy(shoe->cards, original, sizeof(original));
-#ifdef __clang__
-#pragma unroll 4
-#endif
-  for (int i = 0; i < CARDS - 1; i++) {
-    unsigned j = CARDS - 1 - index_below(seed, CARDS - i);
-    uint8_t tmp = shoe->cards[i];
-    shoe->cards[i] = shoe->cards[j];
-    shoe->cards[j] = tmp;
+  // Generate a few indices together, then swap in Fisher-Yates order.
+  enum { BATCH = 5 };
+  for (int i = 0; i < CARDS - 1; i += BATCH) {
+    int remaining = CARDS - 1 - i;
+    int n = remaining < BATCH ? remaining : BATCH;
+    unsigned targets[BATCH];
+    for (int k = 0; k < n; k++)
+      targets[k] = CARDS - 1 - index_below(seed, CARDS - i - k);
+    for (int k = 0; k < n; k++) {
+      uint8_t tmp = shoe->cards[i + k];
+      shoe->cards[i + k] = shoe->cards[targets[k]];
+      shoe->cards[targets[k]] = tmp;
+    }
   }
   shoe->cards[CARDS] = 10;
   shoe->used = 0;

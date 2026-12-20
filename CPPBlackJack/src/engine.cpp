@@ -42,8 +42,10 @@ struct Step {
 };
 
 struct Strategy {
-  Step open[RANKS][RANKS];
-  Step draw[STATES][RANKS];
+  // Pad lookup rows to a power of two for indexing by state and card.
+  using Row = Step[16];
+  Row open[RANKS];
+  Row draw[STATES];
   uint8_t no_split[RANKS];
 };
 
@@ -167,12 +169,16 @@ static inline unsigned index_below(uint64_t& seed, unsigned n) {
 }
 
 void shuffle(Shoe& shoe, uint64_t& seed) {
-#ifdef __clang__
-#pragma unroll 4
-#endif
-  for (int i = 0; i < CARDS - 1; i++) {
-    unsigned j = CARDS - 1 - index_below(seed, CARDS - i);
-    std::swap(shoe.cards[i], shoe.cards[j]);
+  // Generate a few indices together, then swap in Fisher-Yates order.
+  constexpr int batch = 5;
+  for (int i = 0; i < CARDS - 1; i += batch) {
+    int n = std::min(batch, CARDS - 1 - i);
+    unsigned targets[batch];
+    for (int k = 0; k < n; k++)
+      targets[k] = CARDS - 1 - index_below(seed, CARDS - i - k);
+    for (int k = 0; k < n; k++) {
+      std::swap(shoe.cards[i + k], shoe.cards[targets[k]]);
+    }
   }
 }
 
