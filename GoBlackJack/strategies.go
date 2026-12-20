@@ -2,7 +2,6 @@ package main
 
 import "strconv"
 
-// StratHard is the hard hand strategy
 var stratHard = [][]string{
 	{"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
 	{"2", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"},

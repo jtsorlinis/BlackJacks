@@ -9,7 +9,7 @@ Each port builds lookup tables from its strategy charts. An opening pair of
 cards and the dealer's upcard select the first action. A draw updates the hand
 state and running count together. Finished hands use a payout table in units
 of half a bet, including the 3-to-2 natural payout. The casino balance is the
-negative sum of the five player balances. Only final results are printed.
+negative sum of the five player balances.
 
 ## Run
 
@@ -29,6 +29,44 @@ shuffle. Without a seed, Python and TypeScript use their runtime random
 generators and the other ports use time-seeded Wyrand. The seeded paths in
 Python and TypeScript use large integers and cost more than their defaults.
 
+Final balances and elapsed time go to stdout. Above 1,000 rounds, stderr
+shows `Progress: N%` every `floor(rounds / 100)` rounds. Each update starts
+with a tab and ends with a carriage return. As on `master`, the last update
+can be below 100% when the interval doesn't divide the round count.
+
+## Keeping the ports in sync
+
+Each seat owns one score. A split keeps its first score in that slot and
+adds only the remaining `(seat, score)` pairs to `extras`. A seat can play
+up to four hands. Split aces get one card each. A 21 after a split pays
+even money. The dealer stands on soft 17 and skips drawing when every
+hand is a natural, a bust or a doubled bust. The `needsDealer` helper
+checks that rule for both primary and extra hands.
+
+The opening and draw tables use 16 entries per row. Each step stores the
+next state and the Hi-Lo count change. The first lookup peeks at the next
+card. Only hits and doubles consume it. The extra slot at the end of the
+shoe makes a final peek safe. A finished hand stores its total with an
+offset for a doubled bet. Drawing states also encode a soft ace.
+
+The seeded shuffle uses [Wyrand](https://github.com/lemire/testingRNG)
+and [multiply-high range reduction](https://github.com/lemire/FastShuffleExperiments).
+The original simulators dealt from the end of the shoe. These ports read
+forward, so they mirror the swap indices. Python shuffles in the original
+order and reverses the shoe once before dealing.
+
+These implementation differences had a measurable benefit on an M4 Max.
+Recheck them when changing the shared algorithm or the toolchains.
+
+| Port | Difference |
+| --- | --- |
+| C, C++, Swift | Generate five shuffle indices at a time and apply the swaps in order. |
+| Swift | Call the five seats explicitly in deal order. |
+| Rust | Use a `Rank` enum and allocate one draw row per possible byte value. |
+| Go | Look up the number of cards consumed on the first draw in `firstDraw`. |
+| TypeScript | Pack the state and signed count change into one 16-bit entry. |
+| Python | Reverse the shuffled shoe once and keep the round loop inside `simulate`. |
+
 ## Benchmark and verify
 
 `./bench.sh` builds and times all eight ports, including the additional
@@ -46,4 +84,7 @@ python3 verify.py C Rust Node Python # Only the named entries
 
 The checks compare each player's earnings and return, the casino balance and
 the requested round count with results captured from the original C simulator
-at `db22547`. Cases include a shoe change and a shuffle retry.
+at `db22547`. Cases include a shoe change, a shuffle retry and exact stderr
+output on both sides of the progress threshold. Python, PyPy, Node and Bun
+also replay fixed runtime random streams against their original default
+deals without passing a simulator seed.

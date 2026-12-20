@@ -1,6 +1,10 @@
 package main
 
-import "math/bits"
+import (
+	"fmt"
+	"math/bits"
+	"os"
+)
 
 const (
 	players  = 5
@@ -10,10 +14,8 @@ const (
 	cut      = 52
 	ace      = 11
 	ranks    = 12
-	// Pad card rows to a power of two so each lookup needs only a shift.
-	rowSize = 16
+	rowSize  = 16
 
-	// Finished hands are scores, optionally offset by doubled.
 	bust       = 0
 	natural    = 1
 	totals     = 22
@@ -97,7 +99,6 @@ func newTables() *tables {
 		return byte(hit + hand)
 	}
 	t := new(tables)
-	// Only hits and doubles consume the card at the top of the shoe.
 	for state := hit; state < states; state++ {
 		t.firstDraw[state] = 1
 	}
@@ -126,7 +127,6 @@ func newTables() *tables {
 		for state := range states {
 			for c := 2; c <= ace; c++ {
 				if state < hit {
-					// Peeking at the next card leaves a finished hand unchanged.
 					s.draw[state][c] = step{byte(state), 0}
 					continue
 				}
@@ -169,7 +169,6 @@ type shoe struct {
 	used, count int
 }
 
-// Wyrand with multiply-high range reduction.
 func sample(x, n uint64) (uint64, uint64) {
 	hi, lo := bits.Mul64(x, x^0xe7037ed1a0b428db)
 	return bits.Mul64(hi^lo, n)
@@ -182,7 +181,6 @@ func (s *shoe) shuffle(seed *uint64) {
 		n := uint64(cards - i)
 		x += increment
 		index, low := sample(x, n)
-		// Only the tiny biased tail needs a division or another sample.
 		if low < n {
 			threshold := -n % n
 			for low < threshold {
@@ -255,6 +253,10 @@ func (s *shoe) splitHand(t *strategy, rank byte, seat int, extras *extraHands) b
 	return first
 }
 
+func needsDealer(score byte) bool {
+	return score > natural && score != doubled
+}
+
 func (s *shoe) round(t *tables, earnings *[players]int64) {
 	halfBet := bet / 2 * max(1, s.count*52/(cards-s.used)-1)
 	deal := s.cards[s.used : s.used+2*(players+1)]
@@ -286,7 +288,6 @@ func (s *shoe) round(t *tables, earnings *[players]int64) {
 		}
 		s.count += int(open.count + next.count)
 		state := next.state
-		// Scores below split are final after the first draw or peek.
 		if state >= split {
 			if state == split {
 				state = s.splitHand(strategy, a, i, &extras)
@@ -295,10 +296,10 @@ func (s *shoe) round(t *tables, earnings *[players]int64) {
 			}
 		}
 		scores[i] = state
-		active = active || (state > natural && state != doubled)
+		active = active || needsDealer(state)
 	}
 	for _, x := range extras.hands[:extras.n] {
-		active = active || (x.score > natural && x.score != doubled)
+		active = active || needsDealer(x.score)
 	}
 	d := byte(bust)
 	if active {
@@ -321,12 +322,21 @@ func simulate(rounds int, seed uint64) (earnings [players]int64) {
 		original.cards[cards-1-i] = ranks[i%13]
 	}
 	original.cards[cards] = 10
-	for rounds > 0 {
+	interval := 0
+	if rounds > 1000 {
+		interval = rounds / 100
+	}
+	played, nextProgress := 0, interval
+	for played < rounds {
 		s := original
 		s.shuffle(&seed)
-		for rounds > 0 && cards-s.used >= cut {
+		for played < rounds && cards-s.used >= cut {
+			played++
+			if played == nextProgress {
+				fmt.Fprintf(os.Stderr, "\tProgress: %d%%\r", int64(played)*100/int64(rounds))
+				nextProgress += interval
+			}
 			s.round(t, &earnings)
-			rounds--
 		}
 	}
 	return

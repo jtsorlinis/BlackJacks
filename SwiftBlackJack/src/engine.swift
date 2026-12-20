@@ -1,11 +1,11 @@
+import Darwin
+
 let bet = 10
 private let players = 5, maxHands = 4, cards = 8 * 52, cut = 52
 private let ace = 11, ranks = 12
-private let rowSize = 16 // Pad card lookup rows to a power of two.
+private let rowSize = 16
 private let hiLo = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1]
 
-// Finished hands are scores, optionally offset by doubled. A drawing hand
-// encodes its total and a soft ace in the range above hit or doubleDown.
 private let bust = 0, natural = 1, totals = 22, doubled = totals
 private let split = 2 * totals, hit = split + 1
 private let doubleDown = hit + 2 * totals, states = doubleDown + 2 * totals
@@ -76,16 +76,17 @@ private struct Strategy {
     }
 }
 
+private func needsDealer(_ score: Int) -> Bool {
+    score > natural && score != doubled
+}
+
 struct Engine {
-    // Busts (including doubled busts) and naturals are settled before dealer draws.
-    private let needsDealer = (0..<split).map { $0 > natural && $0 != doubled ? 1 : 0 }
     private let strategies: [Strategy]
     private var payout = [Int](repeating: 0, count: totals * split)
 
-    // The first hand belongs to its seat. Only split hands need an explicit owner.
     private typealias Seats = InlineArray<5, Int>
     private typealias Extras = InlineArray<15, (seat: Int, score: Int)>
-    private typealias Shoe = InlineArray<417, UInt8> // Eight decks and a peek slot.
+    private typealias Shoe = InlineArray<417, UInt8>
 
     private var original = Shoe(repeating: 10)
     private var shoe = Shoe(repeating: 10)
@@ -115,7 +116,6 @@ struct Engine {
         used = 0
         count = 0
         shoe = original
-        // Generate a few indices together, then swap in Fisher-Yates order.
         var targets = InlineArray<5, Int>(repeating: 0)
         for i in stride(from: 0, to: cards - 1, by: targets.count) {
             let size = min(targets.count, cards - 1 - i)
@@ -131,7 +131,6 @@ struct Engine {
     @inline(__always)
     private func indexBelow(_ bound: Int, _ seed: inout UInt64) -> Int {
         let n = UInt64(bound)
-        // Wyrand with unbiased multiply-high range reduction.
         while true {
             seed &+= 0xa0761d6478bd642f
             let x = seed.multipliedFullWidth(by: seed ^ 0xe7037ed1a0b428db)
@@ -208,7 +207,7 @@ struct Engine {
             return
         }
         extraCount = 0
-        var active = 0
+        var active = false
 
         @inline(__always) func playSeat(_ i: Int) -> Int {
             let rank = Int(shoe[start + i])
@@ -221,16 +220,15 @@ struct Engine {
             if state >= split {
                 state = state == split ? splitHand(s, rank, i) : finish(s, state)
             }
-            active |= needsDealer[state]
+            active = active || needsDealer(state)
             return state
         }
 
-        // The five seats draw in order from the same shoe.
         let scores: Seats = [playSeat(0), playSeat(1), playSeat(2), playSeat(3), playSeat(4)]
         for i in 0..<extraCount {
-            active |= needsDealer[extras[i].score]
+            active = active || needsDealer(extras[i].score)
         }
-        let row = (active != 0 ? finish(dealer, Int(house.state)) : bust) * split
+        let row = (active ? finish(dealer, Int(house.state)) : bust) * split
         for i in 0..<players {
             earnings[i] += payout[row + scores[i]] * halfBet
         }
@@ -241,14 +239,19 @@ struct Engine {
     }
 
     mutating func simulate(_ rounds: Int, _ initialSeed: UInt64) -> [Int] {
-        var remaining = rounds, seed = initialSeed
+        let interval = rounds > 1000 ? rounds / 100 : 0
+        var played = 0, nextProgress = interval, seed = initialSeed
         var earnings = Seats(repeating: 0)
         precondition(earnings.count == players)
-        while remaining > 0 {
+        while played < rounds {
             shuffle(&seed)
-            while remaining > 0 && cards - used >= cut {
+            while played < rounds && cards - used >= cut {
+                played += 1
+                if played == nextProgress {
+                    fputs("\tProgress: \(played * 100 / rounds)%\r", stderr)
+                    nextProgress += interval
+                }
                 playRound(&earnings)
-                remaining -= 1
             }
         }
         return earnings.indices.map { earnings[$0] }

@@ -3,11 +3,9 @@ import { array2dToMap, stratHard, stratSoft, stratSplit } from "./strategies.ts"
 export const BET = 10;
 const PLAYERS = 5, MAX_HANDS = 4, CARDS = 52 * 8, CUT = 52;
 const ACE = 11, RANKS = 12;
-const STRIDE = 16; // Pad lookup rows to a power of two.
+const STRIDE = 16;
 const HI_LO = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
-// Terminal scores include a separate range for doubled bets. Drawing states
-// carry the total and a soft-ace offset above HIT or DOUBLE_DOWN.
 const BUST = 0, NATURAL = 1, TOTALS = 22, DOUBLED = TOTALS;
 const SPLIT = 2 * TOTALS, HIT = SPLIT + 1;
 const DOUBLE_DOWN = HIT + 2 * TOTALS, STATES = DOUBLE_DOWN + 2 * TOTALS;
@@ -38,8 +36,6 @@ function decide(up: number, total: number, isSoft: boolean, initial: boolean, pa
   return HIT + hand;
 }
 
-// A step packs the next state in the low byte and a signed Hi-Lo change
-// in the high byte. A non-consuming peek leaves the count unchanged.
 class Strategy {
   open = new Int16Array(RANKS * STRIDE);
   draw = new Int16Array(STATES * STRIDE);
@@ -71,11 +67,11 @@ class Strategy {
   }
 }
 
+function needsDealer(score: number): boolean {
+  return score > NATURAL && score !== DOUBLED;
+}
+
 const strategies = Array.from({ length: RANKS }, (_, up) => new Strategy(up));
-// Only live hands require the dealer to draw.
-const needsDealer = Uint8Array.from(
-  { length: SPLIT }, (_, score) => Number(score > NATURAL && score !== DOUBLED)
-);
 const payout = new Int8Array(TOTALS * SPLIT);
 for (let d = 0; d < TOTALS; d++) {
   for (let p = 0; p < SPLIT; p++) {
@@ -90,7 +86,6 @@ const values = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10];
 for (let i = 0; i < CARDS; i++) original[CARDS - 1 - i] = values[i % 13];
 original[CARDS] = 10;
 
-// An explicit seed selects the same unsigned 64-bit Wyrand stream as C.
 function seededShuffle(cards: Uint8Array, seed: bigint): bigint {
   const mask = (1n << 64n) - 1n;
   for (let i = 0; i < CARDS - 1; i++) {
@@ -115,9 +110,9 @@ class Shoe {
   cards = new Uint8Array(CARDS + 1);
   used = 0;
   count = 0;
-  scores = new Uint8Array(PLAYERS * MAX_HANDS);
-  owners = Uint8Array.from({ length: PLAYERS * MAX_HANDS }, (_, i) => i);
-  hands = 0;
+  scores = new Uint8Array(PLAYERS);
+  extras = Array.from({ length: PLAYERS * (MAX_HANDS - 1) }, () => ({ seat: 0, score: 0 }));
+  extraCount = 0;
 
   shuffle(seed?: bigint) {
     this.used = this.count = 0;
@@ -125,7 +120,7 @@ class Shoe {
     cards.set(original);
     if (seed !== undefined) return seededShuffle(cards, seed);
     for (let i = 0; i < CARDS - 1; i++) {
-      const j = i + Math.floor(Math.random() * (CARDS - i));
+      const j = CARDS - 1 - Math.floor(Math.random() * (CARDS - i));
       const tmp = cards[i];
       cards[i] = cards[j];
       cards[j] = tmp;
@@ -166,8 +161,9 @@ class Shoe {
       const score = this.finish(s, state);
       if (!i) first = score;
       else {
-        this.owners[this.hands] = seat;
-        this.scores[this.hands++] = score;
+        const hand = this.extras[this.extraCount++];
+        hand.seat = seat;
+        hand.score = score;
       }
     }
     return first;
@@ -190,8 +186,8 @@ class Shoe {
       return;
     }
 
-    let active = 0;
-    this.hands = PLAYERS;
+    let active = false;
+    this.extraCount = 0;
     for (let i = 0; i < PLAYERS; i++) {
       const rank = cards[start + i];
       const open = s.open[rank * STRIDE + cards[start + i + PLAYERS + 1]];
@@ -204,14 +200,18 @@ class Shoe {
         state = state === SPLIT ? this.splitHand(s, rank, i) : this.finish(s, state);
       }
       this.scores[i] = state;
-      active |= needsDealer[state];
+      active ||= needsDealer(state);
     }
-    for (let i = PLAYERS; i < this.hands; i++) {
-      active |= needsDealer[this.scores[i]];
+    for (let i = 0; i < this.extraCount; i++) {
+      active ||= needsDealer(this.extras[i].score);
     }
     const row = (active ? this.finish(dealer, house & 255) : BUST) * SPLIT;
-    for (let i = 0; i < this.hands; i++) {
-      earnings[this.owners[i]] += payout[row + this.scores[i]] * halfBet;
+    for (let i = 0; i < PLAYERS; i++) {
+      earnings[i] += payout[row + this.scores[i]] * halfBet;
+    }
+    for (let i = 0; i < this.extraCount; i++) {
+      const hand = this.extras[i];
+      earnings[hand.seat] += payout[row + hand.score] * halfBet;
     }
   }
 }
@@ -219,11 +219,17 @@ class Shoe {
 export function simulate(rounds: number, seed?: bigint) {
   const shoe = new Shoe();
   const earnings = new Float64Array(PLAYERS);
-  while (rounds > 0) {
+  const interval = rounds > 1000 ? Math.floor(rounds / 100) : 0;
+  let played = 0, nextProgress = interval;
+  while (played < rounds) {
     seed = shoe.shuffle(seed);
-    while (rounds > 0 && CARDS - shoe.used >= CUT) {
+    while (played < rounds && CARDS - shoe.used >= CUT) {
+      played++;
+      if (played === nextProgress) {
+        process.stderr.write(`\tProgress: ${Math.floor(played * 100 / rounds)}%\r`);
+        nextProgress += interval;
+      }
       shoe.round(earnings);
-      rounds--;
     }
   }
   return earnings;

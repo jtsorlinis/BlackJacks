@@ -1,7 +1,5 @@
 import { BET, simulate } from "./engine.ts";
 
-// toFixed rounds exact binary ties (e.g. 51.625) away from zero, while the
-// other ports round them to even, so step those back a digit to match
 const toFixed2 = (value: number): string => {
   const fixed = value.toFixed(2);
   const lastDigit = Number(fixed.at(-1));

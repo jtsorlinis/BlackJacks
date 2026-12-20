@@ -37,13 +37,13 @@ int main(int argc, char **argv) {
   free(soft);
   free(pairs);
 
-  Results results = {0};
-  while (results.rounds < rounds) play_shoe(&seed, &results, rounds);
+  int64_t balances[PLAYERS] = {0};
+  simulate(rounds, seed, balances);
   clock_gettime(CLOCK_MONOTONIC, &end);
 
   int64_t casino = 0;
   for (int i = 0; i < PLAYERS; i++) {
-    int64_t earnings = results.earnings[i];
+    int64_t earnings = balances[i];
     casino -= earnings;
     printf("Player %d earnings: %" PRId64 "\t\tReturn: %.2f%%\n",
            i + 1, earnings, earnings / ((double)rounds * BET) * 100);

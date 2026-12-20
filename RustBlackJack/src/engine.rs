@@ -25,8 +25,6 @@ const ACE: usize = Rank::Ace as usize;
 const RANKS: usize = ACE + 1;
 const HI_LO: [i8; RANKS] = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
-// Terminal scores, then split, hit and double-down states.
-// Each drawing state holds the total and an offset for a soft ace.
 const BUST: usize = 0;
 const NATURAL: usize = 1;
 const TOTALS: usize = 22;
@@ -42,11 +40,8 @@ struct Step {
     count: i8,
 }
 
-// Pad each row to a power of two for cheap indexing by state and card.
 type Row = [Step; 16];
 
-// A step stores its state in a byte. Reserve a row for every possible value
-// so indexing by step.state needs no extra range check.
 const DRAW_ROWS: usize = u8::MAX as usize + 1;
 
 struct Strategy {
@@ -55,7 +50,6 @@ struct Strategy {
     no_split: [usize; RANKS],
 }
 
-// Evaluate both cheap comparisons so a bust doesn't introduce a branch.
 fn needs_dealer(score: usize) -> bool {
     (score > NATURAL) & (score != DOUBLED)
 }
@@ -182,7 +176,6 @@ struct Shoe {
     count: i32,
 }
 
-// Wyrand with multiply-high range reduction.
 #[inline]
 fn sample(seed: &mut u64, n: u64) -> u128 {
     *seed = seed.wrapping_add(0xa0761d6478bd642f);
@@ -196,7 +189,6 @@ impl Shoe {
         for i in 0..CARDS - 1 {
             let n = (CARDS - i) as u64;
             let mut scaled = sample(seed, n);
-            // Only the small biased tail needs a division or another sample.
             if (scaled as u64) < n {
                 let threshold = n.wrapping_neg() % n;
                 while (scaled as u64) < threshold {
@@ -227,7 +219,7 @@ impl Shoe {
     }
 
     #[inline(never)]
-    fn split(
+    fn split_hand(
         &mut self,
         s: &Strategy,
         rank: usize,
@@ -294,14 +286,13 @@ impl Shoe {
         for (i, score) in scores.iter_mut().enumerate() {
             let rank = self.cards[start + i] as usize;
             let open = s.open[rank][self.cards[start + i + PLAYERS + 1] as usize];
-            // A standing hand peeks at the next card without consuming it.
             let next = s.draw[open.state as usize][self.cards[self.used] as usize];
             self.used += usize::from(open.state as usize >= HIT);
             assert!(self.used <= CARDS, "shoe exhausted");
             self.count += i32::from(open.count + next.count);
             let state = next.state as usize;
             *score = if state == SPLIT {
-                self.split(s, rank, i, extras)
+                self.split_hand(s, rank, i, extras)
             } else {
                 self.finish(s, state)
             };
@@ -325,15 +316,10 @@ impl Shoe {
     }
 }
 
-pub fn simulate(rounds: i32, seed: u64) -> [i64; PLAYERS] {
-    play(&Tables::new(), rounds, seed)
-}
-
-// Keep the large lookup tables out of the simulation loop's stack frame.
-#[inline(never)]
-fn play(tables: &Tables, mut rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
+pub fn simulate(rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
     use Rank::*;
 
+    let tables = Tables::new();
     let mut earnings = [0; PLAYERS];
     let mut extras = Vec::with_capacity(PLAYERS * (MAX_HANDS - 1));
     let mut original = [Ten; CARDS + 1];
@@ -343,16 +329,24 @@ fn play(tables: &Tables, mut rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
     for i in 0..CARDS {
         original[CARDS - 1 - i] = values[i % values.len()];
     }
-    while rounds > 0 {
+    let rounds = i64::from(rounds);
+    let interval = if rounds > 1000 { rounds / 100 } else { 0 };
+    let mut next_progress = interval;
+    let mut played = 0;
+    while played < rounds {
         let mut shoe = Shoe {
             cards: original,
             used: 0,
             count: 0,
         };
         shoe.shuffle(&mut seed);
-        while rounds > 0 && CARDS - shoe.used >= CUT {
-            shoe.round(tables, &mut earnings, &mut extras);
-            rounds -= 1;
+        while played < rounds && CARDS - shoe.used >= CUT {
+            played += 1;
+            if played == next_progress {
+                eprint!("\tProgress: {}%\r", played * 100 / rounds);
+                next_progress += interval;
+            }
+            shoe.round(&tables, &mut earnings, &mut extras);
         }
     }
     earnings

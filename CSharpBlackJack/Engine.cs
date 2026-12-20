@@ -8,9 +8,7 @@ internal sealed class Engine
   public const int Bet = 10;
   private const int Players = 5, MaxHands = 4, Cards = 8 * 52, Cut = 52;
   private const int Ace = 11, Ranks = 12;
-  private const int Stride = 16; // Pad lookup rows to a power of two.
-  // Finished hands are scores, optionally offset by Doubled. Drawing hands
-  // carry a total and a soft-ace flag in the range above Hit or DoubleDown.
+  private const int Stride = 16;
   private const int Bust = 0, Natural = 1, Totals = 22, Doubled = Totals;
   private const int Split = 2 * Totals, Hit = Split + 1;
   private const int DoubleDown = Hit + 2 * Totals, States = DoubleDown + 2 * Totals;
@@ -34,9 +32,9 @@ internal sealed class Engine
   private readonly byte[] original = new byte[Cards + 1];
   private readonly byte[] cards = new byte[Cards + 1];
   private int used, count;
-  private readonly int[] scores = new int[Players * MaxHands];
-  private readonly int[] owners = new int[Players * MaxHands];
-  private int hands;
+  private readonly int[] scores = new int[Players];
+  private readonly (int Seat, int Score)[] extras = new (int, int)[Players * (MaxHands - 1)];
+  private int extraCount;
 
   private static (int, bool) AddCard(int total, bool soft, int card)
   {
@@ -109,8 +107,7 @@ internal sealed class Engine
     }
     ReadOnlySpan<byte> values = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10];
     for (int i = 0; i < Cards; i++) original[Cards - 1 - i] = values[i % 13];
-    original[Cards] = 10; // Non-consuming peek at the end of a shoe.
-    for (int i = 0; i < Players; i++) owners[i] = i;
+    original[Cards] = 10;
   }
 
   private void Shuffle(ref ulong seed)
@@ -121,7 +118,6 @@ internal sealed class Engine
     for (int i = 0; i < Cards - 1; i++)
     {
       ulong n = (ulong)(Cards - i);
-      // Wyrand and unbiased multiply-high range reduction.
       while (true)
       {
         x += 0xa0761d6478bd642f;
@@ -156,8 +152,8 @@ internal sealed class Engine
 
   private int SplitHand(Strategy s, int rank, int seat)
   {
-    int pending = 2, first = 0;
-    for (int i = 0; i < pending; i++)
+    int hands = 2, first = 0;
+    for (int i = 0; i < hands; i++)
     {
       int card = Take();
       count += HiLo[card];
@@ -165,9 +161,9 @@ internal sealed class Engine
       if (rank == Ace) state = card == Ace ? 12 : Ace + card;
       else if (state == Split)
       {
-        if (pending < MaxHands)
+        if (hands < MaxHands)
         {
-          pending++;
+          hands++;
           i--;
           continue;
         }
@@ -175,16 +171,11 @@ internal sealed class Engine
       }
       int score = Finish(s, state);
       if (i == 0) first = score;
-      else
-      {
-        owners[hands] = seat;
-        scores[hands++] = score;
-      }
+      else extras[extraCount++] = (seat, score);
     }
     return first;
   }
 
-  // Evaluate both cheap comparisons so a bust doesn't introduce a branch.
   private static bool NeedsDealer(int score) => (score > Natural) & (score != Doubled);
 
   private void Round(long[] earnings)
@@ -207,7 +198,7 @@ internal sealed class Engine
       return;
     }
 
-    hands = Players;
+    extraCount = 0;
     bool active = false;
     for (int i = 0; i < Players; i++)
     {
@@ -223,23 +214,35 @@ internal sealed class Engine
       scores[i] = state;
       active |= NeedsDealer(state);
     }
-    for (int i = Players; i < hands; i++)
-      active |= NeedsDealer(scores[i]);
+    for (int i = 0; i < extraCount; i++)
+      active |= NeedsDealer(extras[i].Score);
     int row = (active ? Finish(dealer, house.State) : Bust) * Split;
-    for (int i = 0; i < hands; i++)
-      earnings[owners[i]] += payouts[row + scores[i]] * halfBet;
+    for (int i = 0; i < Players; i++)
+      earnings[i] += payouts[row + scores[i]] * halfBet;
+    for (int i = 0; i < extraCount; i++)
+    {
+      var (seat, score) = extras[i];
+      earnings[seat] += payouts[row + score] * halfBet;
+    }
   }
 
   public long[] Simulate(int rounds, ulong seed)
   {
     var earnings = new long[Players];
-    while (rounds > 0)
+    int interval = rounds > 1000 ? rounds / 100 : 0;
+    long played = 0, nextProgress = interval;
+    while (played < rounds)
     {
       Shuffle(ref seed);
-      while (rounds > 0 && Cards - used >= Cut)
+      while (played < rounds && Cards - used >= Cut)
       {
+        played++;
+        if (played == nextProgress)
+        {
+          Console.Error.Write($"\tProgress: {played * 100 / rounds}%\r");
+          nextProgress += interval;
+        }
         Round(earnings);
-        rounds--;
       }
     }
     return earnings;

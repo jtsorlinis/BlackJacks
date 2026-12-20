@@ -1,4 +1,4 @@
-"""Compare the built simulators to fixed deals from the original C engine."""
+"""Check simulator results and progress against the original implementations."""
 
 import argparse
 import re
@@ -28,15 +28,29 @@ CASES = [
     (1, 0, [-10, -10, -10, -10, -10]),
     (22, 42, [-95, -40, -95, 0, 15]),
     (23, 42, [-95, -40, -105, 0, -5]),
+    (1000, 42, [-375, -35, -320, -745, -950]),
+    (1001, 42, [-385, -25, -310, -725, -970]),
     (10007, 2**64 - 1, [3865, 1360, 2500, 1770, 265]),
     (20001, 6884282663029611473, [1860, 1555, 65, -1530, -1830]),
 ]
 LONG_CASE = (1000000, 42, [12525, 15035, 31495, 48550, 39855])
 
 
-def check(name, rounds, seed, expected):
-    command = [*COMMANDS[name], str(rounds), str(seed)]
-    lines = subprocess.check_output(command, cwd=ROOT, text=True).splitlines()
+def progress(rounds):
+    if rounds <= 1000:
+        return b""
+    step = rounds // 100
+    return "".join(
+        f"\tProgress: {played * 100 // rounds}%\r"
+        for played in range(step, rounds + 1, step)
+    ).encode()
+
+
+def check_output(command, rounds, expected, cwd=ROOT):
+    result = subprocess.run(command, cwd=cwd, capture_output=True, check=True)
+    if result.stderr != progress(rounds):
+        raise SystemExit(f"{command} produced unexpected progress: {result.stderr!r}")
+    lines = result.stdout.decode().splitlines()
     balances = [
         f"Player {seat} earnings: {amount}\t\tReturn: {amount / (rounds * 10) * 100:.2f}%"
         for seat, amount in enumerate(expected, 1)
@@ -46,6 +60,40 @@ def check(name, rounds, seed, expected):
         rf"Played {rounds} rounds in [0-9]+\.[0-9]{{3}} seconds", lines[-1]
     ):
         raise SystemExit(f"{command} produced {lines!r}, expected {balances!r} and elapsed time")
+
+
+def check(name, rounds, seed, expected):
+    command = [*COMMANDS[name], str(rounds), str(seed)]
+    check_output(command, rounds, expected)
+
+
+def check_default_shuffle(name):
+    # Replay runtime randomness from db22547 without passing a simulator seed.
+    rounds = 10007
+    runtime = COMMANDS[name][0]
+    if name in ("Python", "PyPy"):
+        script = """
+import random, runpy
+random.seed(42)
+runpy.run_path("main.py", run_name="__main__")
+"""
+        command = [runtime, "-c", script, str(rounds)]
+        expected = [595, 2360, 1360, -455, 125]
+        check_output(command, rounds, expected, ROOT / "PyBlackJack")
+    elif name in ("Node", "Bun"):
+        script = """
+let state = 42;
+Math.random = () => {
+  state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+  return state / 4294967296;
+};
+process.argv = ["node", "main.ts", process.argv.at(-1)];
+await import("./main.ts");
+"""
+        flags = ["--input-type=module"] if name == "Node" else []
+        command = [runtime, *flags, "-e", script, str(rounds)]
+        expected = [-1185, 1910, -920, 875, 1170]
+        check_output(command, rounds, expected, ROOT / "TSBlackJack")
 
 
 def main():
@@ -58,6 +106,7 @@ def main():
             parser.error(f"Unknown port {name}")
         for case in CASES:
             check(name, *case)
+        check_default_shuffle(name)
         if args.long:
             check(name, *LONG_CASE)
         print(f"{name} passed", flush=True)

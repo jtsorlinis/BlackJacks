@@ -7,8 +7,6 @@
 
 enum { ACE = 11, RANKS = 12, MAX_HANDS = 4 };
 
-// A finished hand is a score (0..21), optionally offset for a doubled bet.
-// Hit and double-down states store the total and whether an ace counts as 11.
 enum {
   BUST = 0,
   NATURAL = 1,
@@ -25,7 +23,6 @@ typedef struct {
   int8_t count;
 } Step;
 
-// Pad lookup rows to a power of two for indexing by state and card.
 typedef Step Row[16];
 
 typedef struct {
@@ -57,7 +54,7 @@ static int decide(Charts charts, int up, int total, bool is_soft,
                   bool initial, int pair) {
   if (total > 21) return BUST;
   int hand = TOTALS * is_soft + total;
-  if (!up) return total >= 17 ? total : HIT + hand;  // Dealer stands on soft 17.
+  if (!up) return total >= 17 ? total : HIT + hand;
   if (total == 21) return initial ? NATURAL : 21;
   const char *chart = is_soft ? charts.soft : charts.hard;
   char action = pair && pair != 5 && pair != 10
@@ -84,14 +81,12 @@ static void make_strategy(Strategy *s, Charts charts, int up) {
   }
   for (int state = 0; state < STATES; state++) {
     for (int card = 2; card <= ACE; card++) {
-      // A finished hand peeks at the next card without consuming it.
       if (state < HIT) {
         s->draw[state][card] = (Step){state, 0};
         continue;
       }
       int hand = (state - HIT) % (2 * TOTALS);
       bool is_soft = hand >= TOTALS;
-      // A playable hand has at least two cards.
       if (hand % TOTALS < (is_soft ? 12 : 4)) continue;
       int total = add_card(hand % TOTALS, &is_soft, card);
       int next = state >= DOUBLE_DOWN
@@ -106,7 +101,6 @@ void init_tables(Charts charts) {
   for (int up = 2; up <= ACE; up++) make_strategy(&players[up], charts, up);
   make_strategy(&dealer, charts, 0);
 
-  // Pay in half-bets. Dealer natural is handled before any players act.
   for (int d = 0; d <= 21; d++) {
     for (int p = 0; p < SPLIT; p++) {
       int total = p % TOTALS;
@@ -116,16 +110,12 @@ void init_tables(Charts charts) {
       payouts[d][p] = p == NATURAL ? 3 : stake * outcome;
     }
   }
-  // The original pops from the back. Mirror the starting deck and shuffle.
-  // The strategy never splits tens, so 10, J, Q and K are interchangeable.
   for (int i = 0; i < CARDS; i++) {
     int rank = i % 13;
     original[CARDS - 1 - i] = !rank ? ACE : rank >= 10 ? 10 : rank + 1;
   }
 }
 
-// Wyrand and unbiased multiply-high range reduction.
-// https://github.com/lemire/testingRNG and https://github.com/lemire/FastShuffleExperiments
 static inline __uint128_t sample(uint64_t *seed, unsigned n) {
   uint64_t x = (*seed += RNG_STEP);
   __uint128_t product = (__uint128_t)x * (x ^ UINT64_C(0xe7037ed1a0b428db));
@@ -135,7 +125,6 @@ static inline __uint128_t sample(uint64_t *seed, unsigned n) {
 
 __attribute__((cold, noinline))
 static unsigned retry(uint64_t *seed, uint64_t n, __uint128_t scaled) {
-  // Keep the division off the common path.
   uint64_t threshold = -n % n;
   while ((uint64_t)scaled < threshold) scaled = sample(seed, n);
   return scaled >> 64;
@@ -147,9 +136,13 @@ static inline unsigned index_below(uint64_t *seed, unsigned n) {
   return scaled >> 64;
 }
 
-void shuffle(Shoe *shoe, uint64_t *seed) {
+typedef struct {
+  uint8_t cards[CARDS + 1];
+  int used, count;
+} Shoe;
+
+static void shuffle(Shoe *shoe, uint64_t *seed) {
   memcpy(shoe->cards, original, sizeof(original));
-  // Generate a few indices together, then swap in Fisher-Yates order.
   enum { BATCH = 5 };
   for (int i = 0; i < CARDS - 1; i += BATCH) {
     int remaining = CARDS - 1 - i;
@@ -183,7 +176,7 @@ typedef struct {
   uint8_t seat, score;
 } Extra;
 
-static inline int draw_until_done(const Strategy *s, int state, Shoe *shoe) {
+static inline int finish(const Strategy *s, int state, Shoe *shoe) {
   while (state >= HIT) {
     Step step = s->draw[state][take_card(shoe)];
     shoe->count += step.count;
@@ -192,10 +185,9 @@ static inline int draw_until_done(const Strategy *s, int state, Shoe *shoe) {
   return state;
 }
 
-// Every resplit leaves another copy of the same rank waiting to be played.
 __attribute__((noinline))
-static int split(const Strategy *s, int rank, int seat, Shoe *shoe,
-                 Extra *extras, int *length) {
+static int split_hand(const Strategy *s, int rank, int seat, Shoe *shoe,
+                      Extra *extras, int *extra_count) {
   int hands = 2;
   int first = 0;
   for (int i = 0; i < hands; i++) {
@@ -203,7 +195,6 @@ static int split(const Strategy *s, int rank, int seat, Shoe *shoe,
     shoe->count += hi_lo(card);
     int state = s->open[rank][card].state;
     if (rank == ACE) {
-      // One card per split ace. A ten here pays even money.
       state = card == ACE ? 12 : ACE + card;
     } else if (state == SPLIT) {
       if (hands < MAX_HANDS) {
@@ -213,24 +204,26 @@ static int split(const Strategy *s, int rank, int seat, Shoe *shoe,
       }
       state = s->no_split[rank];
     }
-    int score = draw_until_done(s, state, shoe);
+    int score = finish(s, state, shoe);
     if (!i) first = score;
-    else extras[(*length)++] = (Extra){seat, score};
+    else extras[(*extra_count)++] = (Extra){seat, score};
   }
   return first;
+}
+
+static inline bool needs_dealer(int score) {
+  return score > NATURAL && score != DOUBLED;
 }
 
 #ifdef __clang__
 __attribute__((always_inline))
 #endif
-void play_round(Shoe *restrict shoe, Results *restrict results) {
+static inline void play_round(Shoe *restrict shoe, int64_t *restrict earnings) {
   int true_count = shoe->count * 52 / (CARDS - shoe->used);
   int half_bet = BET / 2 * (true_count >= 2 ? true_count - 1 : 1);
   const uint8_t *deal = shoe->cards + shoe->used;
   shoe->used += 2 * (PLAYERS + 1);
-  results->rounds++;
 
-  // Betting is over. The hole card always becomes visible before the next bet.
   int up = deal[PLAYERS];
   const Strategy *s = &players[up];
   Step house = dealer.open[up][deal[2 * PLAYERS + 1]];
@@ -239,16 +232,14 @@ void play_round(Shoe *restrict shoe, Results *restrict results) {
     for (int i = 0; i < PLAYERS; i++) {
       Step open = s->open[deal[i]][deal[i + PLAYERS + 1]];
       shoe->count += open.count;
-      results->earnings[i] -= (open.state != NATURAL) * 2 * half_bet;
+      earnings[i] -= (open.state != NATURAL) * 2 * half_bet;
     }
     return;
   }
 
   int scores[PLAYERS];
-  Extra extra[PLAYERS * (MAX_HANDS - 1)];
-  int length = 0;
-  // Each seat usually needs zero or one draw. Only take the longer path
-  // for a split or a hand still in play after its first hit.
+  Extra extras[PLAYERS * (MAX_HANDS - 1)];
+  int extra_count = 0;
   bool active = false;
   for (int i = 0; i < PLAYERS; i++) {
     int a = deal[i], b = deal[i + PLAYERS + 1];
@@ -260,27 +251,36 @@ void play_round(Shoe *restrict shoe, Results *restrict results) {
     int state = next.state;
     if (state >= SPLIT) {
       state = state == SPLIT
-                  ? split(s, a, i, shoe, extra, &length)
-                  : draw_until_done(s, state, shoe);
+                  ? split_hand(s, a, i, shoe, extras, &extra_count)
+                  : finish(s, state, shoe);
     }
     scores[i] = state;
-    active |= state > NATURAL && state != DOUBLED;
+    active |= needs_dealer(state);
   }
-  for (int i = 0; i < length; i++)
-    active |= extra[i].score > NATURAL && extra[i].score != DOUBLED;
+  for (int i = 0; i < extra_count; i++)
+    active |= needs_dealer(extras[i].score);
 
-  // Skip dealer draws when every hand has busted or has a natural.
-  int d = active ? draw_until_done(&dealer, house.state, shoe) : BUST;
+  int d = active ? finish(&dealer, house.state, shoe) : BUST;
   const int8_t *pay = payouts[d];
   for (int i = 0; i < PLAYERS; i++)
-    results->earnings[i] += pay[scores[i]] * half_bet;
-  for (int i = 0; i < length; i++)
-    results->earnings[extra[i].seat] += pay[extra[i].score] * half_bet;
+    earnings[i] += pay[scores[i]] * half_bet;
+  for (int i = 0; i < extra_count; i++)
+    earnings[extras[i].seat] += pay[extras[i].score] * half_bet;
 }
 
-void play_shoe(uint64_t *seed, Results *results, int64_t limit) {
-  Shoe shoe;
-  shuffle(&shoe, seed);
-  while (CARDS - shoe.used >= CUT && results->rounds < limit)
-    play_round(&shoe, results);
+void simulate(int rounds, uint64_t seed, int64_t earnings[PLAYERS]) {
+  int interval = rounds > 1000 ? rounds / 100 : 0;
+  int64_t played = 0, next_progress = interval;
+  while (played < rounds) {
+    Shoe shoe;
+    shuffle(&shoe, &seed);
+    while (played < rounds && CARDS - shoe.used >= CUT) {
+      played++;
+      if (played == next_progress) {
+        fprintf(stderr, "\tProgress: %d%%\r", (int)(played * 100 / rounds));
+        next_progress += interval;
+      }
+      play_round(&shoe, earnings);
+    }
+  }
 }
