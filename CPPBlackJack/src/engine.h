@@ -76,25 +76,24 @@ static inline int finish_hand(const Strategy& strategy, int state, Shoe& shoe) {
 __attribute__((noinline))
 static int split_hand(const Strategy& strategy, int rank, int seat, Shoe& shoe,
                       Extra *extras, int& extra_count) {
-  int hands = 2;
-  int first = 0;
-  for (int i = 0; i < hands; i++) {
+  int total_hands = 2, finished = 0, first = 0;
+  while (finished < total_hands) {
     int card = take_card(shoe);
     shoe.running_count += hi_lo(card);
     int state = strategy.opening[rank][card].state;
     if (rank == ACE) {
       state = card == ACE ? 12 : ACE + card;
     } else if (state == SPLIT) {
-      if (hands < MAX_HANDS) {
-        hands++;
-        i--;
+      if (total_hands < MAX_HANDS) {
+        total_hands++;
         continue;
       }
       state = strategy.without_split[rank];
     }
     int score = finish_hand(strategy, state, shoe);
-    if (i == 0) first = score;
+    if (finished == 0) first = score;
     else extras[extra_count++] = {seat, score};
+    finished++;
   }
   return first;
 }

@@ -91,7 +91,6 @@ static void make_strategy(Strategy *strategy, Charts charts, int upcard) {
       }
       int hand_index = (state - HIT_BASE) % (2 * TOTAL_COUNT);
       bool is_soft = hand_index >= TOTAL_COUNT;
-      if (hand_index % TOTAL_COUNT < (is_soft ? 12 : 4)) continue;
       int total = add_card(hand_index % TOTAL_COUNT, &is_soft, card);
       int next = state >= DOUBLE_DOWN_BASE
           ? DOUBLED_OFFSET + (total > 21 ? BUST : total)

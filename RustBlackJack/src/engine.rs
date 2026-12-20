@@ -68,18 +68,18 @@ impl Shoe {
         seat: usize,
         extras: &mut Vec<(usize, usize)>,
     ) -> usize {
-        let mut hands = 2;
+        let mut total_hands = 2;
         let mut finished = 0;
         let mut first = 0;
-        while finished < hands {
+        while finished < total_hands {
             let card = self.take_card();
             self.running_count += i32::from(HI_LO[card]);
             let mut state = strategy.opening[rank][card].state as usize;
             if rank == ACE {
                 state = if card == ACE { 12 } else { ACE + card };
             } else if state == SPLIT {
-                if hands < MAX_HANDS {
-                    hands += 1;
+                if total_hands < MAX_HANDS {
+                    total_hands += 1;
                     continue;
                 }
                 state = strategy.without_split[rank];
@@ -132,13 +132,16 @@ impl Shoe {
             self.used += usize::from(opening.state as usize >= HIT_BASE);
             assert!(self.used <= CARDS, "shoe exhausted");
             self.running_count += i32::from(opening.count_delta + next.count_delta);
-            let state = next.state as usize;
-            *score = if state == SPLIT {
-                self.split_hand(strategy, rank, i, extras)
-            } else {
-                self.finish_hand(strategy, state)
-            };
-            dealer_needed |= needs_dealer(*score);
+            let mut state = next.state as usize;
+            if state >= SPLIT {
+                state = if state == SPLIT {
+                    self.split_hand(strategy, rank, i, extras)
+                } else {
+                    self.finish_hand(strategy, state)
+                };
+            }
+            *score = state;
+            dealer_needed |= needs_dealer(state);
         }
         for &(_, score) in extras.iter() {
             dealer_needed |= needs_dealer(score);

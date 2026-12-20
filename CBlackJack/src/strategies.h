@@ -49,7 +49,7 @@ static const char* strat_split[][11] = {
     {"11", "P", "P", "P", "P", "P", "P", "P", "P", "P", "P"}};
 
 static char* array_to_map(const char* array[][11], int rows) {
-  char* temp = malloc(sizeof(char) * 300);
+  char* temp = calloc(300, sizeof(char));
   for (int row = 0; row < rows; row++) {
     for (int col = 0; col < 11; col++) {
       int player_val = atoi(array[row][0]);

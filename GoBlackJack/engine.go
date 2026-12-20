@@ -74,8 +74,8 @@ type extraHands struct {
 
 func (s *shoe) splitHand(strategy *strategy, rank byte, seat int, extras *extraHands) byte {
 	var first byte
-	hands := 2
-	for i := 0; i < hands; i++ {
+	totalHands, finished := 2, 0
+	for finished < totalHands {
 		card := s.takeCard()
 		s.runningCount += int(hiLo[card])
 		state := strategy.opening[rank][card].state
@@ -85,20 +85,20 @@ func (s *shoe) splitHand(strategy *strategy, rank byte, seat int, extras *extraH
 				state = 12
 			}
 		} else if state == split {
-			if hands < maxHands {
-				hands++
-				i--
+			if totalHands < maxHands {
+				totalHands++
 				continue
 			}
 			state = strategy.withoutSplit[rank]
 		}
 		score := s.finishHand(strategy, state)
-		if i == 0 {
+		if finished == 0 {
 			first = score
 		} else {
 			extras.hands[extras.count] = extra{seat, score}
 			extras.count++
 		}
+		finished++
 	}
 	return first
 }

@@ -22,10 +22,12 @@ COMMANDS = {
 }
 
 # Recorded at db22547 by assigning state before the initial CardPile__shuffle.
+# Seed 3477 deals five consecutive eights to seat one, reaching the four-hand limit.
 # Seed 42 crosses its first shuffle boundary between rounds 22 and 23.
 # The last short case forces a rejected first draw by making the RNG input zero.
 CASES = [
     (1, 0, [-10, -10, -10, -10, -10]),
+    (1, 3477, [40, 10, 20, 10, 20]),
     (22, 42, [-95, -40, -95, 0, 15]),
     (23, 42, [-95, -40, -105, 0, -5]),
     (400, 42, [-510, -25, -220, -205, -430]),

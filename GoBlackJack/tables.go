@@ -66,8 +66,11 @@ func newTables() *tables {
 			}
 			return byte(hitBase + handIndex)
 		}
-		if total == 21 && isOpening {
-			return natural
+		if total == 21 {
+			if isOpening {
+				return natural
+			}
+			return 21
 		}
 		action := chart[total*ranks+upcard]
 		if pair != 0 && pair != 5 && pair != 10 {

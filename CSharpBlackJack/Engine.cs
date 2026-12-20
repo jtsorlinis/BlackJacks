@@ -64,8 +64,8 @@ internal sealed partial class Engine
 
   private int SplitHand(Strategy strategy, int rank, int seat)
   {
-    int hands = 2, first = 0;
-    for (int i = 0; i < hands; i++)
+    int totalHands = 2, finished = 0, first = 0;
+    while (finished < totalHands)
     {
       int card = TakeCard();
       runningCount += HiLo[card];
@@ -73,17 +73,17 @@ internal sealed partial class Engine
       if (rank == Ace) state = card == Ace ? 12 : Ace + card;
       else if (state == Split)
       {
-        if (hands < MaxHands)
+        if (totalHands < MaxHands)
         {
-          hands++;
-          i--;
+          totalHands++;
           continue;
         }
         state = strategy.WithoutSplit[rank];
       }
       int score = FinishHand(strategy, state);
-      if (i == 0) first = score;
+      if (finished == 0) first = score;
       else extras[extraCount++] = (seat, score);
+      finished++;
     }
     return first;
   }

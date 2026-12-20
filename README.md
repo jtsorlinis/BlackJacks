@@ -56,12 +56,13 @@ C and C++ compile a single translation unit. Their engines and tables live
 in `engine.h` and `tables.h`. In C#, `Engine.cs` and `Tables.cs` share a
 partial class so the tables stay private to the engine.
 
-Each seat owns one score. A split keeps its first score in that slot and
-adds only the remaining `(seat, score)` pairs to `extras`. A seat can play
-up to four hands. Split aces get one card each. A 21 after a split pays
-even money. The dealer stands on soft 17 and skips drawing when every
-hand is a natural, a bust or a doubled bust. The `needsDealer` helper
-checks that rule for both primary and extra hands.
+Each seat owns one score. A split starts with two hands. A re-split
+increases the total up to four, and only a completed hand advances the
+finished count. The seat keeps the first score and adds the remaining
+`(seat, score)` pairs to `extras`. Split aces get one card each. A 21
+after a split pays even money. The dealer stands on soft 17 and skips
+drawing when every hand is a natural, a bust or a doubled bust. The
+`needsDealer` helper checks that rule for both primary and extra hands.
 
 The opening and draw tables use 16 entries per row. Each step stores the
 next state and the Hi-Lo change to add to the shoe's running count. The
@@ -113,7 +114,8 @@ python3 verify.py C Rust Node Python # Only the named entries
 
 The checks compare each player's earnings and return, the casino balance and
 the requested round count with results captured from the original C simulator
-at `db22547`. Cases include a shoe change, a shuffle retry, halfway rounding
-and exact stderr output on both sides of the progress threshold.
+at `db22547`. Cases include the four-hand split limit, a shoe change, a
+shuffle retry, halfway rounding and exact stderr output on both sides of
+the progress threshold.
 Python, PyPy, Node and Bun also replay fixed runtime random streams against
 their original default deals without passing a simulator seed.

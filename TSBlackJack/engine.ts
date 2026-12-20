@@ -74,28 +74,28 @@ class Shoe {
   }
 
   splitHand(strategy: rules.Strategy, rank: number, seat: number) {
-    let hands = 2, first = 0;
-    for (let i = 0; i < hands; i++) {
+    let totalHands = 2, finished = 0, first = 0;
+    while (finished < totalHands) {
       const card = this.takeCard();
       this.runningCount += HI_LO[card];
       let state = stateOf(strategy.opening(rank, card));
       if (rank === ACE) {
         state = card === ACE ? 12 : ACE + card;
       } else if (state === SPLIT) {
-        if (hands < MAX_HANDS) {
-          hands++;
-          i--;
+        if (totalHands < MAX_HANDS) {
+          totalHands++;
           continue;
         }
         state = strategy.withoutSplit[rank];
       }
       const score = this.finishHand(strategy, state);
-      if (i === 0) first = score;
+      if (finished === 0) first = score;
       else {
         const hand = this.extras[this.extraCount++];
         hand.seat = seat;
         hand.score = score;
       }
+      finished++;
     }
     return first;
   }

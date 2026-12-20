@@ -96,7 +96,8 @@ def simulate(rounds, seed=None):
                     end="\r", file=sys.stderr, flush=True,
                 )
                 next_progress += interval
-            half_bet = BET // 2 * max(1, running_count * 52 // (CARDS - used) - 1)
+            true_count = int(running_count * 52 / (CARDS - used))
+            half_bet = BET // 2 * max(1, true_count - 1)
             start = used
             second_deal = start + PLAYERS + 1
             used = second_deal + PLAYERS + 1
