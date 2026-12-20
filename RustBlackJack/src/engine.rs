@@ -5,8 +5,24 @@ const PLAYERS: usize = 5;
 const MAX_HANDS: usize = 4;
 const CARDS: usize = 52 * 8;
 const CUT: usize = 52;
-const ACE: usize = 11;
-const RANKS: usize = 12;
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum Rank {
+    Two = 2,
+    Three,
+    Four,
+    Five,
+    Six,
+    Seven,
+    Eight,
+    Nine,
+    Ten,
+    Ace,
+}
+
+const ACE: usize = Rank::Ace as usize;
+const RANKS: usize = ACE + 1;
 const HI_LO: [i8; RANKS] = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
 // Terminal scores, then split, hit and double-down states.
@@ -29,9 +45,13 @@ struct Step {
 // Pad each row to a power of two for cheap indexing by state and card.
 type Row = [Step; 16];
 
+// A step stores its state in a byte. Reserve a row for every possible value
+// so indexing by step.state needs no extra range check.
+const DRAW_ROWS: usize = u8::MAX as usize + 1;
+
 struct Strategy {
     open: [Row; RANKS],
-    draw: [Row; STATES],
+    draw: [Row; DRAW_ROWS],
     no_split: [usize; RANKS],
 }
 
@@ -87,7 +107,7 @@ impl Strategy {
     fn new(up: usize) -> Self {
         let mut s = Self {
             open: [Row::default(); RANKS],
-            draw: [Row::default(); STATES],
+            draw: [Row::default(); DRAW_ROWS],
             no_split: [0; RANKS],
         };
         for a in 2..=ACE {
@@ -103,7 +123,7 @@ impl Strategy {
                 }
             }
         }
-        for (state, row) in s.draw.iter_mut().enumerate() {
+        for (state, row) in s.draw[..STATES].iter_mut().enumerate() {
             for card in 2..=ACE {
                 if state < HIT {
                     row[card] = Step {
@@ -157,7 +177,7 @@ impl Tables {
 }
 
 struct Shoe {
-    cards: [u8; CARDS + 1],
+    cards: [Rank; CARDS + 1],
     used: usize,
     count: i32,
 }
@@ -287,7 +307,9 @@ impl Shoe {
             };
             active |= needs_dealer(*score);
         }
-        active |= extras.iter().any(|&(_, score)| needs_dealer(score));
+        for &(_, score) in extras.iter() {
+            active |= needs_dealer(score);
+        }
         let d = if active {
             self.finish(dealer, house.state as usize)
         } else {
@@ -303,14 +325,23 @@ impl Shoe {
     }
 }
 
-pub fn simulate(mut rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
-    let tables = Tables::new();
+pub fn simulate(rounds: i32, seed: u64) -> [i64; PLAYERS] {
+    play(&Tables::new(), rounds, seed)
+}
+
+// Keep the large lookup tables out of the simulation loop's stack frame.
+#[inline(never)]
+fn play(tables: &Tables, mut rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
+    use Rank::*;
+
     let mut earnings = [0; PLAYERS];
     let mut extras = Vec::with_capacity(PLAYERS * (MAX_HANDS - 1));
-    let mut original = [10; CARDS + 1];
-    let values = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10];
+    let mut original = [Ten; CARDS + 1];
+    let values = [
+        Ace, Two, Three, Four, Five, Six, Seven, Eight, Nine, Ten, Ten, Ten, Ten,
+    ];
     for i in 0..CARDS {
-        original[CARDS - 1 - i] = values[i % 13];
+        original[CARDS - 1 - i] = values[i % values.len()];
     }
     while rounds > 0 {
         let mut shoe = Shoe {
@@ -320,7 +351,7 @@ pub fn simulate(mut rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
         };
         shoe.shuffle(&mut seed);
         while rounds > 0 && CARDS - shoe.used >= CUT {
-            shoe.round(&tables, &mut earnings, &mut extras);
+            shoe.round(tables, &mut earnings, &mut extras);
             rounds -= 1;
         }
     }
