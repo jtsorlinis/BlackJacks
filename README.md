@@ -15,7 +15,8 @@ negative sum of the five player balances.
 
 Each executable accepts `[rounds [seed]]`. The default is 1,000,000 rounds.
 Supply a positive round count up to 2,147,483,647 and an optional unsigned
-64-bit decimal seed. For example, these runs play identical deals.
+64-bit decimal seed. Use digits only for both arguments.
+For example, these runs play identical deals.
 
 ```sh
 (cd CBlackJack && xmake r CBlackJack 1000000 42)
@@ -37,7 +38,7 @@ where `toFixed(2)` would round away from zero.
 
 Final balances and elapsed time go to stdout. Above 1,000 rounds, stderr
 shows `Progress: N%` every `floor(rounds / 100)` rounds. Each update starts
-with a tab and ends with a carriage return. As on `master`, the last update
+with a tab and ends with a carriage return. As on `main`, the last update
 can be below 100% when the interval doesn't divide the round count.
 
 ## Keeping the ports in sync

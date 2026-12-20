@@ -1,4 +1,4 @@
-"""Check simulator results and progress against the original implementations."""
+"""Check simulator arguments, results and progress across the ports."""
 
 import argparse
 import re
@@ -68,6 +68,14 @@ def check(name, rounds, seed, expected):
     check_output(command, rounds, expected)
 
 
+def check_signed_arguments(name):
+    for args in [("+1",), ("-1",), ("1", "+1"), ("1", "-0"), ("1", "-1")]:
+        command = [*COMMANDS[name], *args]
+        result = subprocess.run(command, cwd=ROOT, capture_output=True)
+        if result.returncode == 0 or result.stdout or not result.stderr.startswith(b"Usage:"):
+            raise SystemExit(f"Expected {command} to reject signed arguments with a usage message")
+
+
 def check_default_shuffle(name):
     # Replay runtime randomness from db22547 without passing a simulator seed.
     rounds = 10007
@@ -105,6 +113,7 @@ def main():
     for name in args.ports or COMMANDS:
         if name not in COMMANDS:
             parser.error(f"Unknown port {name}")
+        check_signed_arguments(name)
         for case in CASES:
             check(name, *case)
         check_default_shuffle(name)

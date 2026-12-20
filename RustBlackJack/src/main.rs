@@ -3,6 +3,7 @@ mod strategies;
 mod tables;
 
 use engine::{BET, simulate};
+use std::str::FromStr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn usage() -> ! {
@@ -10,11 +11,16 @@ fn usage() -> ! {
     std::process::exit(1)
 }
 
+fn parse_unsigned_decimal<T: FromStr>(arg: String) -> T {
+    if !arg.bytes().all(|byte| byte.is_ascii_digit()) {
+        usage();
+    }
+    arg.parse().unwrap_or_else(|_| usage())
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
-    let rounds: i32 = args
-        .next()
-        .map_or(1000000, |s| s.parse().unwrap_or_else(|_| usage()));
+    let rounds: i32 = args.next().map_or(1_000_000, parse_unsigned_decimal);
     let seed = args.next().map_or_else(
         || {
             SystemTime::now()
@@ -22,7 +28,7 @@ fn main() {
                 .unwrap()
                 .as_secs()
         },
-        |s| s.parse().unwrap_or_else(|_| usage()),
+        parse_unsigned_decimal,
     );
     if rounds <= 0 || args.next().is_some() {
         usage()

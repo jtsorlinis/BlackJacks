@@ -6,9 +6,14 @@ func fixed(_ value: Double, _ digits: Int32) -> String {
     return String(cString: buffer)
 }
 
+func isUnsignedDecimal(_ text: String) -> Bool {
+    !text.isEmpty && text.allSatisfy { $0.isASCII && $0.isNumber }
+}
+
 func main() {
     let args = CommandLine.arguments
     guard args.count <= 3,
+          args.dropFirst().allSatisfy(isUnsignedDecimal),
           let rounds = Int(args.count > 1 ? args[1] : "1000000"),
           rounds > 0, rounds <= Int32.max,
           let seed = UInt64(args.count > 2 ? args[2] : String(time(nil))) else {
