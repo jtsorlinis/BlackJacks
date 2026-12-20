@@ -1,6 +1,7 @@
 let bet = 10
 private let players = 5, maxHands = 4, cards = 8 * 52, cut = 52
 private let ace = 11, ranks = 12
+private let rowSize = 16 // Pad card lookup rows to a power of two.
 private let hiLo = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1]
 
 // Finished hands are scores, optionally offset by doubled. A drawing hand
@@ -27,8 +28,8 @@ private func addCard(_ total: Int, _ soft: Bool, _ card: Int) -> (Int, Bool) {
 }
 
 private struct Strategy {
-    var open = [Step](repeating: Step(0, 0), count: ranks * ranks)
-    var draw = [Step](repeating: Step(0, 0), count: states * ranks)
+    var open = [Step](repeating: Step(0, 0), count: ranks * rowSize)
+    var draw = [Step](repeating: Step(0, 0), count: states * rowSize)
     var noSplit = [Int](repeating: 0, count: ranks)
 
     init(_ up: Int, hard: [Unicode.Scalar], soft: [Unicode.Scalar], pairs: [Unicode.Scalar]) {
@@ -52,7 +53,7 @@ private struct Strategy {
             for b in 2...ace {
                 let (total, isSoft) = addCard(a, a == ace, b)
                 let state = decide(total, isSoft, initial: true, pair: a == b ? a : 0)
-                open[a * ranks + b] = Step(state, hiLo[a] + hiLo[b])
+                open[a * rowSize + b] = Step(state, hiLo[a] + hiLo[b])
                 if state == split && a != ace {
                     noSplit[a] = decide(total, isSoft, initial: true)
                 }
@@ -60,7 +61,7 @@ private struct Strategy {
         }
         for state in 0..<states {
             for card in 2...ace {
-                let index = state * ranks + card
+                let index = state * rowSize + card
                 if state < hit {
                     draw[index] = Step(state, 0)
                     continue
@@ -80,19 +81,21 @@ struct Engine {
     private let needsDealer = (0..<split).map { $0 > natural && $0 != doubled ? 1 : 0 }
     private let strategies: [Strategy]
     private var payout = [Int](repeating: 0, count: totals * split)
-    // Eight decks plus the peek slot, and up to four hands per seat.
-    private typealias Shoe = InlineArray<417, UInt8>
-    private typealias Hands = InlineArray<20, Int>
+
+    // The first hand belongs to its seat. Only split hands need an explicit owner.
+    private typealias Seats = InlineArray<5, Int>
+    private typealias Extras = InlineArray<15, (seat: Int, score: Int)>
+    private typealias Shoe = InlineArray<417, UInt8> // Eight decks and a peek slot.
+
     private var original = Shoe(repeating: 10)
     private var shoe = Shoe(repeating: 10)
     private var used = 0, count = 0
-    private var scores = Hands(repeating: 0)
-    private var owners = Hands(repeating: 0)
-    private var hands = 0
+    private var extras = Extras(repeating: (0, 0))
+    private var extraCount = 0
 
     init() {
-        precondition(shoe.count == cards + 1 && scores.count == players * maxHands)
-        for seat in 0..<players { owners[seat] = seat }
+        precondition(shoe.count == cards + 1)
+        precondition(extras.count == players * (maxHands - 1))
         let hard = Strategies.arrayToMap(Strategies.stratHard)
         let soft = Strategies.arrayToMap(Strategies.stratSoft)
         let pairs = Strategies.arrayToMap(Strategies.stratSplit)
@@ -149,7 +152,7 @@ struct Engine {
     private mutating func finish(_ s: Strategy, _ state: Int) -> Int {
         var score = state
         while score >= hit {
-            let next = s.draw[score * ranks + take()]
+            let next = s.draw[score * rowSize + take()]
             count += Int(next.count)
             score = Int(next.state)
         }
@@ -161,7 +164,7 @@ struct Engine {
         while finished < totalHands {
             let card = take()
             count += hiLo[card]
-            var state = Int(s.open[rank * ranks + card].state)
+            var state = Int(s.open[rank * rowSize + card].state)
             if rank == ace {
                 state = card == ace ? 12 : ace + card
             } else if state == split {
@@ -175,37 +178,42 @@ struct Engine {
             if finished == 0 {
                 first = score
             } else {
-                scores[hands] = score
-                owners[hands] = seat
-                hands += 1
+                extras[extraCount] = (seat, score)
+                extraCount += 1
             }
             finished += 1
         }
         return first
     }
 
-    private mutating func playRound(_ earnings: inout [Int]) {
+    private mutating func playRound(_ earnings: inout Seats) {
         let halfBet = bet / 2 * max(1, count * 52 / (cards - used) - 1)
         let start = used
         used += 2 * (players + 1)
         let up = Int(shoe[start + players])
         let dealer = strategies[0], s = strategies[up]
-        let house = dealer.open[up * ranks + Int(shoe[used - 1])]
+        let house = dealer.open[up * rowSize + Int(shoe[used - 1])]
         count += Int(house.count)
+
+        @inline(__always) func opening(_ rank: Int, _ seat: Int) -> Step {
+            s.open[rank * rowSize + Int(shoe[start + seat + players + 1])]
+        }
+
         if house.state == 21 {
             for i in 0..<players {
-                let open = s.open[Int(shoe[start + i]) * ranks + Int(shoe[start + i + players + 1])]
+                let open = opening(Int(shoe[start + i]), i)
                 count += Int(open.count)
                 if open.state != natural { earnings[i] -= 2 * halfBet }
             }
             return
         }
-        hands = players
+        extraCount = 0
         var active = 0
-        for i in 0..<players {
+
+        @inline(__always) func playSeat(_ i: Int) -> Int {
             let rank = Int(shoe[start + i])
-            let open = s.open[rank * ranks + Int(shoe[start + i + players + 1])]
-            let next = s.draw[Int(open.state) * ranks + Int(shoe[used])]
+            let open = opening(rank, i)
+            let next = s.draw[Int(open.state) * rowSize + Int(shoe[used])]
             used += open.state >= hit ? 1 : 0
             precondition(used <= cards, "Shoe exhausted")
             count += Int(open.count) + Int(next.count)
@@ -213,21 +221,29 @@ struct Engine {
             if state >= split {
                 state = state == split ? splitHand(s, rank, i) : finish(s, state)
             }
-            scores[i] = state
             active |= needsDealer[state]
+            return state
         }
-        for i in players..<hands {
-            active |= needsDealer[scores[i]]
+
+        // The five seats draw in order from the same shoe.
+        let scores: Seats = [playSeat(0), playSeat(1), playSeat(2), playSeat(3), playSeat(4)]
+        for i in 0..<extraCount {
+            active |= needsDealer[extras[i].score]
         }
         let row = (active != 0 ? finish(dealer, Int(house.state)) : bust) * split
-        for i in 0..<hands {
-            earnings[owners[i]] += payout[row + scores[i]] * halfBet
+        for i in 0..<players {
+            earnings[i] += payout[row + scores[i]] * halfBet
+        }
+        for i in 0..<extraCount {
+            let hand = extras[i]
+            earnings[hand.seat] += payout[row + hand.score] * halfBet
         }
     }
 
     mutating func simulate(_ rounds: Int, _ initialSeed: UInt64) -> [Int] {
         var remaining = rounds, seed = initialSeed
-        var earnings = [Int](repeating: 0, count: players)
+        var earnings = Seats(repeating: 0)
+        precondition(earnings.count == players)
         while remaining > 0 {
             shuffle(&seed)
             while remaining > 0 && cards - used >= cut {
@@ -235,6 +251,6 @@ struct Engine {
                 remaining -= 1
             }
         }
-        return earnings
+        return earnings.indices.map { earnings[$0] }
     }
 }
