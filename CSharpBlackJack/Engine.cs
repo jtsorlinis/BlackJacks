@@ -8,6 +8,7 @@ internal sealed class Engine
   public const int Bet = 10;
   private const int Players = 5, MaxHands = 4, Cards = 8 * 52, Cut = 52;
   private const int Ace = 11, Ranks = 12;
+  private const int Stride = 16; // Pad lookup rows to a power of two.
   // Finished hands are scores, optionally offset by Doubled. Drawing hands
   // carry a total and a soft-ace flag in the range above Hit or DoubleDown.
   private const int Bust = 0, Natural = 1, Totals = 22, Doubled = Totals;
@@ -23,8 +24,8 @@ internal sealed class Engine
 
   private sealed class Strategy
   {
-    public readonly Step[] Open = new Step[Ranks * Ranks];
-    public readonly Step[] Draw = new Step[States * Ranks];
+    public readonly Step[] Open = new Step[Ranks * Stride];
+    public readonly Step[] Draw = new Step[States * Stride];
     public readonly int[] NoSplit = new int[Ranks];
   }
 
@@ -78,14 +79,14 @@ internal sealed class Engine
       {
         var (total, isSoft) = AddCard(a, a == Ace, b);
         int state = Decide(up, total, isSoft, true, a == b ? a : 0);
-        s.Open[a * Ranks + b] = new Step(state, HiLo[a] + HiLo[b]);
+        s.Open[a * Stride + b] = new Step(state, HiLo[a] + HiLo[b]);
         if (state == Split && a != Ace)
           s.NoSplit[a] = Decide(up, total, isSoft, true);
       }
       for (int state = 0; state < States; state++)
       for (int card = 2; card <= Ace; card++)
       {
-        int index = state * Ranks + card;
+        int index = state * Stride + card;
         if (state < Hit)
         {
           s.Draw[index] = new Step(state, 0);
@@ -146,7 +147,7 @@ internal sealed class Engine
   {
     while (state >= Hit)
     {
-      Step next = s.Draw[state * Ranks + Take()];
+      Step next = s.Draw[state * Stride + Take()];
       count += next.Count;
       state = next.State;
     }
@@ -160,7 +161,7 @@ internal sealed class Engine
     {
       int card = Take();
       count += HiLo[card];
-      int state = s.Open[rank * Ranks + card].State;
+      int state = s.Open[rank * Stride + card].State;
       if (rank == Ace) state = card == Ace ? 12 : Ace + card;
       else if (state == Split)
       {
@@ -183,6 +184,9 @@ internal sealed class Engine
     return first;
   }
 
+  // Evaluate both cheap comparisons so a bust doesn't introduce a branch.
+  private static bool NeedsDealer(int score) => (score > Natural) & (score != Doubled);
+
   private void Round(long[] earnings)
   {
     int halfBet = Bet / 2 * Math.Max(1, count * 52 / (Cards - used) - 1);
@@ -190,13 +194,13 @@ internal sealed class Engine
     used += 2 * (Players + 1);
     int up = cards[start + Players];
     Strategy dealer = strategies[0], s = strategies[up];
-    Step house = dealer.Open[up * Ranks + cards[used - 1]];
+    Step house = dealer.Open[up * Stride + cards[used - 1]];
     count += house.Count;
     if (house.State == 21)
     {
       for (int i = 0; i < Players; i++)
       {
-        Step open = s.Open[cards[start + i] * Ranks + cards[start + i + Players + 1]];
+        Step open = s.Open[cards[start + i] * Stride + cards[start + i + Players + 1]];
         count += open.Count;
         if (open.State != Natural) earnings[i] -= 2 * halfBet;
       }
@@ -208,8 +212,8 @@ internal sealed class Engine
     for (int i = 0; i < Players; i++)
     {
       int rank = cards[start + i];
-      Step open = s.Open[rank * Ranks + cards[start + i + Players + 1]];
-      Step next = s.Draw[open.State * Ranks + cards[used]];
+      Step open = s.Open[rank * Stride + cards[start + i + Players + 1]];
+      Step next = s.Draw[open.State * Stride + cards[used]];
       used += open.State >= Hit ? 1 : 0;
       if (used > Cards) throw new InvalidOperationException("Shoe exhausted");
       count += open.Count + next.Count;
@@ -217,10 +221,10 @@ internal sealed class Engine
       if (state >= Split)
         state = state == Split ? SplitHand(s, rank, i) : Finish(s, state);
       scores[i] = state;
-      active |= state > Natural && state != Doubled;
+      active |= NeedsDealer(state);
     }
     for (int i = Players; i < hands; i++)
-      active |= scores[i] > Natural && scores[i] != Doubled;
+      active |= NeedsDealer(scores[i]);
     int row = (active ? Finish(dealer, house.State) : Bust) * Split;
     for (int i = 0; i < hands; i++)
       earnings[owners[i]] += payouts[row + scores[i]] * halfBet;

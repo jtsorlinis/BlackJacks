@@ -3,6 +3,7 @@ import { array2dToMap, stratHard, stratSoft, stratSplit } from "./strategies.ts"
 export const BET = 10;
 const PLAYERS = 5, MAX_HANDS = 4, CARDS = 52 * 8, CUT = 52;
 const ACE = 11, RANKS = 12;
+const STRIDE = 16; // Pad lookup rows to a power of two.
 const HI_LO = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
 // Terminal scores include a separate range for doubled bets. Drawing states
@@ -40,8 +41,8 @@ function decide(up: number, total: number, isSoft: boolean, initial: boolean, pa
 // A step packs the next state in the low byte and a signed Hi-Lo change
 // in the high byte. A non-consuming peek leaves the count unchanged.
 class Strategy {
-  open = new Int16Array(RANKS * RANKS);
-  draw = new Int16Array(STATES * RANKS);
+  open = new Int16Array(RANKS * STRIDE);
+  draw = new Int16Array(STATES * STRIDE);
   noSplit = new Uint8Array(RANKS);
 
   constructor(up: number) {
@@ -49,13 +50,13 @@ class Strategy {
       for (let b = 2; b <= ACE; b++) {
         const [total, isSoft] = addCard(a, a === ACE, b);
         const state = decide(up, total, isSoft, true, a === b ? a : 0);
-        this.open[a * RANKS + b] = state | ((HI_LO[a] + HI_LO[b]) << 8);
+        this.open[a * STRIDE + b] = state | ((HI_LO[a] + HI_LO[b]) << 8);
         if (state === SPLIT && a !== ACE) this.noSplit[a] = decide(up, total, isSoft, true);
       }
     }
     for (let state = 0; state < STATES; state++) {
       for (let c = 2; c <= ACE; c++) {
-        const index = state * RANKS + c;
+        const index = state * STRIDE + c;
         if (state < HIT) {
           this.draw[index] = state;
           continue;
@@ -71,6 +72,10 @@ class Strategy {
 }
 
 const strategies = Array.from({ length: RANKS }, (_, up) => new Strategy(up));
+// Only live hands require the dealer to draw.
+const needsDealer = Uint8Array.from(
+  { length: SPLIT }, (_, score) => Number(score > NATURAL && score !== DOUBLED)
+);
 const payout = new Int8Array(TOTALS * SPLIT);
 for (let d = 0; d < TOTALS; d++) {
   for (let p = 0; p < SPLIT; p++) {
@@ -135,7 +140,7 @@ class Shoe {
 
   finish(s: Strategy, state: number) {
     while (state >= HIT) {
-      const next = s.draw[state * RANKS + this.take()];
+      const next = s.draw[state * STRIDE + this.take()];
       this.count += next >> 8;
       state = next & 255;
     }
@@ -147,7 +152,7 @@ class Shoe {
     for (let i = 0; i < hands; i++) {
       const card = this.take();
       this.count += HI_LO[card];
-      let state = s.open[rank * RANKS + card] & 255;
+      let state = s.open[rank * STRIDE + card] & 255;
       if (rank === ACE) {
         state = card === ACE ? 12 : ACE + card;
       } else if (state === SPLIT) {
@@ -174,23 +179,23 @@ class Shoe {
     this.used += 2 * (PLAYERS + 1);
     const up = cards[start + PLAYERS];
     const dealer = strategies[0], s = strategies[up];
-    const house = dealer.open[up * RANKS + cards[this.used - 1]];
+    const house = dealer.open[up * STRIDE + cards[this.used - 1]];
     this.count += house >> 8;
     if ((house & 255) === 21) {
       for (let i = 0; i < PLAYERS; i++) {
-        const open = s.open[cards[start + i] * RANKS + cards[start + i + PLAYERS + 1]];
+        const open = s.open[cards[start + i] * STRIDE + cards[start + i + PLAYERS + 1]];
         this.count += open >> 8;
         if ((open & 255) !== NATURAL) earnings[i] -= 2 * halfBet;
       }
       return;
     }
 
-    let active = false;
+    let active = 0;
     this.hands = PLAYERS;
     for (let i = 0; i < PLAYERS; i++) {
       const rank = cards[start + i];
-      const open = s.open[rank * RANKS + cards[start + i + PLAYERS + 1]];
-      const next = s.draw[(open & 255) * RANKS + cards[this.used]];
+      const open = s.open[rank * STRIDE + cards[start + i + PLAYERS + 1]];
+      const next = s.draw[(open & 255) * STRIDE + cards[this.used]];
       this.used += Number((open & 255) >= HIT);
       if (this.used > CARDS) throw new Error("Shoe exhausted");
       this.count += (open >> 8) + (next >> 8);
@@ -199,10 +204,10 @@ class Shoe {
         state = state === SPLIT ? this.splitHand(s, rank, i) : this.finish(s, state);
       }
       this.scores[i] = state;
-      active ||= state > NATURAL && state !== DOUBLED;
+      active |= needsDealer[state];
     }
     for (let i = PLAYERS; i < this.hands; i++) {
-      active ||= this.scores[i] > NATURAL && this.scores[i] !== DOUBLED;
+      active |= needsDealer[this.scores[i]];
     }
     const row = (active ? this.finish(dealer, house & 255) : BUST) * SPLIT;
     for (let i = 0; i < this.hands; i++) {
