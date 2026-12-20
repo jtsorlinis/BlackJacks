@@ -26,10 +26,18 @@ struct Step {
     count: i8,
 }
 
+// Pad each row to a power of two for cheap indexing by state and card.
+type Row = [Step; 16];
+
 struct Strategy {
-    open: [[Step; RANKS]; RANKS],
-    draw: [[Step; RANKS]; STATES],
+    open: [Row; RANKS],
+    draw: [Row; STATES],
     no_split: [usize; RANKS],
+}
+
+// Evaluate both cheap comparisons so a bust doesn't introduce a branch.
+fn needs_dealer(score: usize) -> bool {
+    (score > NATURAL) & (score != DOUBLED)
 }
 
 fn add_card(mut total: usize, mut soft: bool, mut card: usize) -> (usize, bool) {
@@ -78,8 +86,8 @@ fn decide(up: usize, total: usize, soft: bool, initial: bool, pair: usize) -> us
 impl Strategy {
     fn new(up: usize) -> Self {
         let mut s = Self {
-            open: [[Step::default(); RANKS]; RANKS],
-            draw: [[Step::default(); RANKS]; STATES],
+            open: [Row::default(); RANKS],
+            draw: [Row::default(); STATES],
             no_split: [0; RANKS],
         };
         for a in 2..=ACE {
@@ -154,21 +162,28 @@ struct Shoe {
     count: i32,
 }
 
+// Wyrand with multiply-high range reduction.
+#[inline]
+fn sample(seed: &mut u64, n: u64) -> u128 {
+    *seed = seed.wrapping_add(0xa0761d6478bd642f);
+    let product = u128::from(*seed) * u128::from(*seed ^ 0xe7037ed1a0b428db);
+    let random = (product >> 64) as u64 ^ product as u64;
+    u128::from(random) * u128::from(n)
+}
+
 impl Shoe {
     fn shuffle(&mut self, seed: &mut u64) {
         for i in 0..CARDS - 1 {
             let n = (CARDS - i) as u64;
-            // Wyrand with unbiased multiply-high range reduction.
-            let j = loop {
-                *seed = seed.wrapping_add(0xa0761d6478bd642f);
-                let product = u128::from(*seed) * u128::from(*seed ^ 0xe7037ed1a0b428db);
-                let random = (product >> 64) as u64 ^ product as u64;
-                let scaled = u128::from(random) * u128::from(n);
-                let low = scaled as u64;
-                if low >= n || low >= n.wrapping_neg() % n {
-                    break CARDS - 1 - (scaled >> 64) as usize;
+            let mut scaled = sample(seed, n);
+            // Only the small biased tail needs a division or another sample.
+            if (scaled as u64) < n {
+                let threshold = n.wrapping_neg() % n;
+                while (scaled as u64) < threshold {
+                    scaled = sample(seed, n);
                 }
-            };
+            }
+            let j = CARDS - 1 - (scaled >> 64) as usize;
             self.cards.swap(i, j);
         }
     }
@@ -191,6 +206,7 @@ impl Shoe {
         state
     }
 
+    #[inline(never)]
     fn split(
         &mut self,
         s: &Strategy,
@@ -269,11 +285,9 @@ impl Shoe {
             } else {
                 self.finish(s, state)
             };
-            active |= *score > NATURAL && *score != DOUBLED;
+            active |= needs_dealer(*score);
         }
-        active |= extras
-            .iter()
-            .any(|&(_, score)| score > NATURAL && score != DOUBLED);
+        active |= extras.iter().any(|&(_, score)| needs_dealer(score));
         let d = if active {
             self.finish(dealer, house.state as usize)
         } else {
