@@ -1,6 +1,8 @@
+#pragma once
+
 #include <stdlib.h>
 
-const char* strat_hard[][11] = {
+static const char* strat_hard[][11] = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"2", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"},
     {"3", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"},
@@ -23,7 +25,7 @@ const char* strat_hard[][11] = {
     {"20", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"},
     {"21", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"}};
 
-const char* strat_soft[][11] = {
+static const char* strat_soft[][11] = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"13", "H", "H", "H", "D", "D", "H", "H", "H", "H", "H"},
     {"14", "H", "H", "H", "D", "D", "H", "H", "H", "H", "H"},
@@ -35,7 +37,7 @@ const char* strat_soft[][11] = {
     {"20", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"},
     {"21", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"}};
 
-const char* strat_split[][11] = {
+static const char* strat_split[][11] = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"2", "P", "P", "P", "P", "P", "P", "H", "H", "H", "H"},
     {"3", "P", "P", "P", "P", "P", "P", "H", "H", "H", "H"},

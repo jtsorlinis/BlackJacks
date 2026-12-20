@@ -1,10 +1,10 @@
 import { BET, simulate } from "./engine.ts";
 
-const toFixed2 = (value: number): string => {
+const formatReturnHalfEven = (value: number): string => {
   const fixed = value.toFixed(2);
   const lastDigit = Number(fixed.at(-1));
-  const isTie = Number.isInteger(value * 8) && (value * 8) % 2 !== 0;
-  return isTie && lastDigit % 2 === 1
+  const isHalfway = Number.isInteger(value * 8) && (value * 8) % 2 !== 0;
+  return isHalfway && lastDigit % 2 === 1
     ? fixed.slice(0, -1) + (lastDigit - 1)
     : fixed;
 };
@@ -24,7 +24,7 @@ const seconds = (performance.now() - start) / 1000;
 let casino = 0;
 for (const [i, amount] of earnings.entries()) {
   casino -= amount;
-  const percent = toFixed2(amount / (rounds * BET) * 100);
+  const percent = formatReturnHalfEven(amount / (rounds * BET) * 100);
   console.log(`Player ${i + 1} earnings: ${amount}\t\tReturn: ${percent}%`);
 }
 console.log(`Casino earnings: ${casino}`);

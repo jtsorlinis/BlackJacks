@@ -1,95 +1,15 @@
 import sys
 from random import getrandbits
 
-from strategies import STRAT_HARD, STRAT_SOFT, STRAT_SPLIT, array_to_dict
+from tables import (
+    ACE, BUST, DOUBLED_OFFSET, HI_LO, HIT_BASE, NATURAL, SPLIT, build_tables,
+)
 
 PLAYERS, MAX_HANDS, BET = 5, 4, 10
-CARDS, CUT = 8 * 52, 52
-ACE, RANKS, STRIDE = 11, 12, 16
-HI_LO = (0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1)
+CARDS, CUT_CARDS = 8 * 52, 52
 ORIGINAL = [ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10] * (CARDS // 13)
 
-BUST, NATURAL, TOTALS = 0, 1, 22
-DOUBLED, SPLIT = TOTALS, 2 * TOTALS
-HIT = SPLIT + 1
-DOUBLE_DOWN = HIT + 2 * TOTALS
-STATES = DOUBLE_DOWN + 2 * TOTALS
-
-HARD, SOFT, PAIRS = map(array_to_dict, (STRAT_HARD, STRAT_SOFT, STRAT_SPLIT))
-
-
-def add_card(total, soft, card):
-    if card == ACE and (soft or total >= 11):
-        card = 1
-    soft = soft or card == ACE
-    total += card
-    return (total - 10, False) if total > 21 and soft else (total, soft)
-
-
-def decide(up, total, soft, initial, pair=0):
-    if total > 21:
-        return BUST
-    hand = TOTALS * soft + total
-    if up == 0:
-        return total if total >= 17 else HIT + hand
-    if total == 21:
-        return NATURAL if initial else 21
-    if pair not in (0, 5, 10):
-        action = PAIRS[pair * RANKS + up]
-    else:
-        action = (SOFT if soft else HARD)[total * RANKS + up]
-    if action == "S":
-        return total
-    if action == "P":
-        return SPLIT
-    if action == "D":
-        if initial:
-            return DOUBLE_DOWN + hand
-        if soft and total == 18:
-            return 18
-    return HIT + hand
-
-
-def make_strategy(up):
-    draw = [[None] * STRIDE for _ in range(STATES)]
-    for state, row in enumerate(draw):
-        for card in range(2, ACE + 1):
-            if state < HIT:
-                row[card] = state, 0
-                continue
-            hand = (state - HIT) % (2 * TOTALS)
-            total, soft = add_card(hand % TOTALS, hand >= TOTALS, card)
-            if state >= DOUBLE_DOWN:
-                score = DOUBLED + (BUST if total > 21 else total)
-            else:
-                score = decide(up, total, soft, False)
-            row[card] = score, HI_LO[card]
-
-    opening = [[None] * STRIDE for _ in range(RANKS)]
-    no_split = [0] * RANKS
-    for a in range(2, ACE + 1):
-        for b in range(2, ACE + 1):
-            total, soft = add_card(a, a == ACE, b)
-            state = decide(up, total, soft, True, a if a == b else 0)
-            opening[a][b] = state, HI_LO[a] + HI_LO[b]
-            if state == SPLIT and a != ACE:
-                no_split[a] = decide(up, total, soft, True)
-    return opening, draw, no_split
-
-
-def payout(dealer, score):
-    if score == NATURAL:
-        return 3
-    total = score % TOTALS
-    stake = 4 if score >= DOUBLED else 2
-    if total == BUST or total < dealer:
-        return -stake
-    return stake if total > dealer else 0
-
-
-STRATEGIES = [make_strategy(up) for up in range(RANKS)]
-PAYOUT = [[payout(d, p) for p in range(SPLIT)] for d in range(TOTALS)]
-SHUFFLE = [(i, (i + 1).bit_length()) for i in range(CARDS - 1, 0, -1)]
+SHUFFLE_STEPS = [(i, (i + 1).bit_length()) for i in range(CARDS - 1, 0, -1)]
 
 
 def seeded_shuffle(cards, seed):
@@ -111,7 +31,7 @@ def seeded_shuffle(cards, seed):
 def shuffle(cards, seed):
     cards[:] = ORIGINAL
     if seed is None:
-        for i, bits in SHUFFLE:
+        for i, bits in SHUFFLE_STEPS:
             j = getrandbits(bits)
             while j > i:
                 j = getrandbits(bits)
@@ -123,21 +43,13 @@ def shuffle(cards, seed):
     return seed
 
 
-def finish(draw, state, cards, used, count):
-    while state >= HIT:
-        state, delta = draw[state][cards[used]]
-        used += 1
-        count += delta
-    return state, used, count
-
-
-def split_hand(strategy, rank, seat, cards, used, count, extras):
-    opening, draw, no_split = strategy
+def split_hand(strategy, rank, seat, cards, used, running_count, extras):
+    opening, draw, without_split = strategy
     total_hands, finished = 2, 0
     while finished < total_hands:
         card = cards[used]
         used += 1
-        count += HI_LO[card]
+        running_count += HI_LO[card]
         state = opening[rank][card][0]
         if rank == ACE:
             state = 12 if card == ACE else ACE + card
@@ -145,34 +57,38 @@ def split_hand(strategy, rank, seat, cards, used, count, extras):
             if total_hands < MAX_HANDS:
                 total_hands += 1
                 continue
-            state = no_split[rank]
-        state, used, count = finish(draw, state, cards, used, count)
+            state = without_split[rank]
+        while state >= HIT_BASE:
+            state, count_delta = draw[state][cards[used]]
+            used += 1
+            running_count += count_delta
         if finished == 0:
             first = state
         else:
             extras.append((seat, state))
         finished += 1
-    return first, used, count
+    return first, used, running_count
 
 
 def needs_dealer(score):
-    return score > NATURAL and score != DOUBLED
+    return score > NATURAL and score != DOUBLED_OFFSET
 
 
 def simulate(rounds, seed=None):
+    strategies, payouts = build_tables()
     earnings = [0] * PLAYERS
     scores = [0] * PLAYERS
     extras = []
     seats = range(PLAYERS)
-    dealer_open, dealer_draw, _ = STRATEGIES[0]
+    dealer_opening, dealer_draw, _ = strategies[0]
     cards = []
 
     interval = rounds // 100 if rounds > 1000 else 0
     played, next_progress = 0, interval
     while played < rounds:
         seed = shuffle(cards, seed)
-        used = count = 0
-        while played < rounds and CARDS - used >= CUT:
+        used = running_count = 0
+        while played < rounds and CARDS - used >= CUT_CARDS:
             played += 1
             if played == next_progress:
                 print(
@@ -180,50 +96,55 @@ def simulate(rounds, seed=None):
                     end="\r", file=sys.stderr, flush=True,
                 )
                 next_progress += interval
-            half_bet = BET // 2 * max(1, count * 52 // (CARDS - used) - 1)
+            half_bet = BET // 2 * max(1, running_count * 52 // (CARDS - used) - 1)
             start = used
-            second = start + PLAYERS + 1
-            used = second + PLAYERS + 1
-            up = cards[start + PLAYERS]
-            strategy = STRATEGIES[up]
+            second_deal = start + PLAYERS + 1
+            used = second_deal + PLAYERS + 1
+            upcard = cards[start + PLAYERS]
+            strategy = strategies[upcard]
             opening, draw, _ = strategy
-            dealer, delta = dealer_open[up][cards[used - 1]]
-            count += delta
+            dealer, count_delta, _, _ = dealer_opening[upcard][cards[used - 1]]
+            running_count += count_delta
             if dealer == 21:
                 for i in seats:
-                    state, delta = opening[cards[start + i]][cards[second + i]]
-                    count += delta
+                    state, count_delta, _, _ = opening[cards[start + i]][cards[second_deal + i]]
+                    running_count += count_delta
                     if state != NATURAL:
                         earnings[i] -= 2 * half_bet
                 continue
 
-            active = False
+            dealer_needed = False
             extras.clear()
             for i in seats:
                 rank = cards[start + i]
-                initial, delta = opening[rank][cards[second + i]]
-                state, change = draw[initial][cards[used]]
-                used += initial >= HIT
-                count += delta + change
+                second = cards[second_deal + i]
+                _, count_delta, first_draw, cards_drawn = opening[rank][second]
+                state, draw_delta = first_draw[cards[used]]
+                used += cards_drawn
+                running_count += count_delta + draw_delta
                 if state == SPLIT:
-                    state, used, count = split_hand(
-                        strategy, rank, i, cards, used, count, extras
+                    state, used, running_count = split_hand(
+                        strategy, rank, i, cards, used, running_count, extras
                     )
-                elif state >= HIT:
-                    state, used, count = finish(draw, state, cards, used, count)
+                while state >= HIT_BASE:
+                    state, count_delta = draw[state][cards[used]]
+                    used += 1
+                    running_count += count_delta
                 scores[i] = state
-                active = active or needs_dealer(state)
+                dealer_needed = dealer_needed or needs_dealer(state)
             for _, score in extras:
-                active = active or needs_dealer(score)
-            if not active:
+                dealer_needed = dealer_needed or needs_dealer(score)
+            if not dealer_needed:
                 dealer = BUST
-            elif dealer >= HIT:
-                dealer, used, count = finish(dealer_draw, dealer, cards, used, count)
+            while dealer >= HIT_BASE:
+                dealer, count_delta = dealer_draw[dealer][cards[used]]
+                used += 1
+                running_count += count_delta
             if used > CARDS:
                 raise RuntimeError("Shoe exhausted")
-            pay = PAYOUT[dealer]
+            payout_row = payouts[dealer]
             for i in seats:
-                earnings[i] += pay[scores[i]] * half_bet
+                earnings[i] += payout_row[scores[i]] * half_bet
             for seat, score in extras:
-                earnings[seat] += pay[score] * half_bet
+                earnings[seat] += payout_row[score] * half_bet
     return earnings

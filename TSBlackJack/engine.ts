@@ -1,84 +1,15 @@
-import { array2dToMap, stratHard, stratSoft, stratSplit } from "./strategies.ts";
+import * as rules from "./tables.ts";
+
+const {
+  ACE, BUST, DOUBLED_OFFSET, HI_LO, HIT_BASE, NATURAL, SCORE_COUNT, SPLIT,
+  buildTables, stateOf, countDelta,
+} = rules;
 
 export const BET = 10;
-const PLAYERS = 5, MAX_HANDS = 4, CARDS = 52 * 8, CUT = 52;
-const ACE = 11, RANKS = 12;
-const STRIDE = 16;
-const HI_LO = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
-
-const BUST = 0, NATURAL = 1, TOTALS = 22, DOUBLED = TOTALS;
-const SPLIT = 2 * TOTALS, HIT = SPLIT + 1;
-const DOUBLE_DOWN = HIT + 2 * TOTALS, STATES = DOUBLE_DOWN + 2 * TOTALS;
-const hard = array2dToMap(stratHard);
-const soft = array2dToMap(stratSoft);
-const pairs = array2dToMap(stratSplit);
-
-function addCard(total: number, isSoft: boolean, card: number): [number, boolean] {
-  if (card === ACE && (isSoft || total >= 11)) card = 1;
-  isSoft ||= card === ACE;
-  total += card;
-  return total > 21 && isSoft ? [total - 10, false] : [total, isSoft];
-}
-
-function decide(up: number, total: number, isSoft: boolean, initial: boolean, pair = 0) {
-  if (total > 21) return BUST;
-  const hand = total + (isSoft ? TOTALS : 0);
-  if (!up) return total >= 17 ? total : HIT + hand;
-  if (total === 21) return initial ? NATURAL : 21;
-  const action = pair && pair !== 5 && pair !== 10
-    ? pairs[pair * RANKS + up] : (isSoft ? soft : hard)[total * RANKS + up];
-  if (action === "P") return SPLIT;
-  if (action === "S") return total;
-  if (action === "D") {
-    if (initial) return DOUBLE_DOWN + hand;
-    if (isSoft && total === 18) return 18;
-  }
-  return HIT + hand;
-}
-
-class Strategy {
-  open = new Int16Array(RANKS * STRIDE);
-  draw = new Int16Array(STATES * STRIDE);
-  noSplit = new Uint8Array(RANKS);
-
-  constructor(up: number) {
-    for (let a = 2; a <= ACE; a++) {
-      for (let b = 2; b <= ACE; b++) {
-        const [total, isSoft] = addCard(a, a === ACE, b);
-        const state = decide(up, total, isSoft, true, a === b ? a : 0);
-        this.open[a * STRIDE + b] = state | ((HI_LO[a] + HI_LO[b]) << 8);
-        if (state === SPLIT && a !== ACE) this.noSplit[a] = decide(up, total, isSoft, true);
-      }
-    }
-    for (let state = 0; state < STATES; state++) {
-      for (let c = 2; c <= ACE; c++) {
-        const index = state * STRIDE + c;
-        if (state < HIT) {
-          this.draw[index] = state;
-          continue;
-        }
-        const hand = (state - HIT) % (2 * TOTALS);
-        const [total, isSoft] = addCard(hand % TOTALS, hand >= TOTALS, c);
-        const next = state >= DOUBLE_DOWN ? DOUBLED + (total > 21 ? BUST : total)
-          : decide(up, total, isSoft, false);
-        this.draw[index] = next | (HI_LO[c] << 8);
-      }
-    }
-  }
-}
+const PLAYERS = 5, MAX_HANDS = 4, CARDS = 52 * 8, CUT_CARDS = 52;
 
 function needsDealer(score: number): boolean {
-  return score > NATURAL && score !== DOUBLED;
-}
-
-const strategies = Array.from({ length: RANKS }, (_, up) => new Strategy(up));
-const payout = new Int8Array(TOTALS * SPLIT);
-for (let d = 0; d < TOTALS; d++) {
-  for (let p = 0; p < SPLIT; p++) {
-    const total = p % TOTALS, stake = p >= DOUBLED ? 4 : 2;
-    payout[d * SPLIT + p] = p === NATURAL ? 3
-      : total === BUST ? -stake : Math.sign(total - d) * stake;
-  }
+  return score > NATURAL && score !== DOUBLED_OFFSET;
 }
 
 const original = new Uint8Array(CARDS + 1);
@@ -109,18 +40,18 @@ function seededShuffle(cards: Uint8Array, seed: bigint): bigint {
 class Shoe {
   cards = new Uint8Array(CARDS + 1);
   used = 0;
-  count = 0;
+  runningCount = 0;
   scores = new Uint8Array(PLAYERS);
   extras = Array.from({ length: PLAYERS * (MAX_HANDS - 1) }, () => ({ seat: 0, score: 0 }));
   extraCount = 0;
 
   shuffle(seed?: bigint) {
-    this.used = this.count = 0;
+    this.used = this.runningCount = 0;
     const cards = this.cards;
     cards.set(original);
     if (seed !== undefined) return seededShuffle(cards, seed);
     for (let i = 0; i < CARDS - 1; i++) {
-      const j = CARDS - 1 - Math.floor(Math.random() * (CARDS - i));
+      const j = CARDS - 1 - Math.trunc(Math.random() * (CARDS - i));
       const tmp = cards[i];
       cards[i] = cards[j];
       cards[j] = tmp;
@@ -128,26 +59,26 @@ class Shoe {
     return undefined;
   }
 
-  take() {
+  takeCard() {
     if (this.used >= CARDS) throw new Error("Shoe exhausted");
     return this.cards[this.used++];
   }
 
-  finish(s: Strategy, state: number) {
-    while (state >= HIT) {
-      const next = s.draw[state * STRIDE + this.take()];
-      this.count += next >> 8;
-      state = next & 255;
+  finishHand(strategy: rules.Strategy, state: number) {
+    while (state >= HIT_BASE) {
+      const next = strategy.draw(state, this.takeCard());
+      this.runningCount += countDelta(next);
+      state = stateOf(next);
     }
     return state;
   }
 
-  splitHand(s: Strategy, rank: number, seat: number) {
+  splitHand(strategy: rules.Strategy, rank: number, seat: number) {
     let hands = 2, first = 0;
     for (let i = 0; i < hands; i++) {
-      const card = this.take();
-      this.count += HI_LO[card];
-      let state = s.open[rank * STRIDE + card] & 255;
+      const card = this.takeCard();
+      this.runningCount += HI_LO[card];
+      let state = stateOf(strategy.opening(rank, card));
       if (rank === ACE) {
         state = card === ACE ? 12 : ACE + card;
       } else if (state === SPLIT) {
@@ -156,10 +87,10 @@ class Shoe {
           i--;
           continue;
         }
-        state = s.noSplit[rank];
+        state = strategy.withoutSplit[rank];
       }
-      const score = this.finish(s, state);
-      if (!i) first = score;
+      const score = this.finishHand(strategy, state);
+      if (i === 0) first = score;
       else {
         const hand = this.extras[this.extraCount++];
         hand.seat = seat;
@@ -169,67 +100,72 @@ class Shoe {
     return first;
   }
 
-  round(earnings: Float64Array) {
+  playRound(tables: rules.Tables, earnings: Float64Array) {
     const start = this.used, cards = this.cards;
-    const halfBet = BET / 2 * Math.max(1, Math.trunc(this.count * 52 / (CARDS - start)) - 1);
+    const halfBet = BET / 2 * Math.max(1, Math.trunc(this.runningCount * 52 / (CARDS - start)) - 1);
     this.used += 2 * (PLAYERS + 1);
-    const up = cards[start + PLAYERS];
-    const dealer = strategies[0], s = strategies[up];
-    const house = dealer.open[up * STRIDE + cards[this.used - 1]];
-    this.count += house >> 8;
-    if ((house & 255) === 21) {
+    const secondDeal = start + PLAYERS + 1;
+    const upcard = cards[start + PLAYERS];
+    const { strategies, payout } = tables;
+    const dealer = strategies[0], strategy = strategies[upcard];
+    const dealerOpening = dealer.opening(upcard, cards[this.used - 1]);
+    this.runningCount += countDelta(dealerOpening);
+    if (stateOf(dealerOpening) === 21) {
       for (let i = 0; i < PLAYERS; i++) {
-        const open = s.open[cards[start + i] * STRIDE + cards[start + i + PLAYERS + 1]];
-        this.count += open >> 8;
-        if ((open & 255) !== NATURAL) earnings[i] -= 2 * halfBet;
+        const opening = strategy.opening(cards[start + i], cards[secondDeal + i]);
+        this.runningCount += countDelta(opening);
+        if (stateOf(opening) !== NATURAL) earnings[i] -= 2 * halfBet;
       }
       return;
     }
 
-    let active = false;
+    let dealerNeeded = false;
     this.extraCount = 0;
     for (let i = 0; i < PLAYERS; i++) {
       const rank = cards[start + i];
-      const open = s.open[rank * STRIDE + cards[start + i + PLAYERS + 1]];
-      const next = s.draw[(open & 255) * STRIDE + cards[this.used]];
-      this.used += Number((open & 255) >= HIT);
+      const opening = strategy.opening(rank, cards[secondDeal + i]);
+      const initial = stateOf(opening);
+      const next = strategy.draw(initial, cards[this.used]);
+      this.used += Number(initial >= HIT_BASE);
       if (this.used > CARDS) throw new Error("Shoe exhausted");
-      this.count += (open >> 8) + (next >> 8);
-      let state = next & 255;
+      this.runningCount += countDelta(opening) + countDelta(next);
+      let state = stateOf(next);
       if (state >= SPLIT) {
-        state = state === SPLIT ? this.splitHand(s, rank, i) : this.finish(s, state);
+        state = state === SPLIT ? this.splitHand(strategy, rank, i) : this.finishHand(strategy, state);
       }
       this.scores[i] = state;
-      active ||= needsDealer(state);
+      dealerNeeded ||= needsDealer(state);
     }
     for (let i = 0; i < this.extraCount; i++) {
-      active ||= needsDealer(this.extras[i].score);
+      dealerNeeded ||= needsDealer(this.extras[i].score);
     }
-    const row = (active ? this.finish(dealer, house & 255) : BUST) * SPLIT;
+    const dealerTotal = dealerNeeded ? this.finishHand(dealer, stateOf(dealerOpening)) : BUST;
+    const payoutRow = dealerTotal * SCORE_COUNT;
     for (let i = 0; i < PLAYERS; i++) {
-      earnings[i] += payout[row + this.scores[i]] * halfBet;
+      earnings[i] += payout[payoutRow + this.scores[i]] * halfBet;
     }
     for (let i = 0; i < this.extraCount; i++) {
       const hand = this.extras[i];
-      earnings[hand.seat] += payout[row + hand.score] * halfBet;
+      earnings[hand.seat] += payout[payoutRow + hand.score] * halfBet;
     }
   }
 }
 
 export function simulate(rounds: number, seed?: bigint) {
+  const tables = buildTables();
   const shoe = new Shoe();
   const earnings = new Float64Array(PLAYERS);
   const interval = rounds > 1000 ? Math.floor(rounds / 100) : 0;
   let played = 0, nextProgress = interval;
   while (played < rounds) {
     seed = shoe.shuffle(seed);
-    while (played < rounds && CARDS - shoe.used >= CUT) {
+    while (played < rounds && CARDS - shoe.used >= CUT_CARDS) {
       played++;
       if (played === nextProgress) {
         process.stderr.write(`\tProgress: ${Math.floor(played * 100 / rounds)}%\r`);
         nextProgress += interval;
       }
-      shoe.round(earnings);
+      shoe.playRound(tables, earnings);
     }
   }
   return earnings;

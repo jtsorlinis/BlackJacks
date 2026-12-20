@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 
-std::vector<std::vector<std::string>> strat_hard = {
+inline const std::vector<std::vector<std::string>> strat_hard = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"2", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"},
     {"3", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"},
@@ -25,7 +25,7 @@ std::vector<std::vector<std::string>> strat_hard = {
     {"20", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"},
     {"21", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"}};
 
-std::vector<std::vector<std::string>> strat_soft = {
+inline const std::vector<std::vector<std::string>> strat_soft = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"13", "H", "H", "H", "D", "D", "H", "H", "H", "H", "H"},
     {"14", "H", "H", "H", "D", "D", "H", "H", "H", "H", "H"},
@@ -37,7 +37,7 @@ std::vector<std::vector<std::string>> strat_soft = {
     {"20", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"},
     {"21", "S", "S", "S", "S", "S", "S", "S", "S", "S", "S"}};
 
-std::vector<std::vector<std::string>> strat_split = {
+inline const std::vector<std::vector<std::string>> strat_split = {
     {"0", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"},
     {"2", "P", "P", "P", "P", "P", "P", "H", "H", "H", "H"},
     {"3", "P", "P", "P", "P", "P", "P", "H", "H", "H", "H"},

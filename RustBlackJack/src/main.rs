@@ -1,5 +1,6 @@
 mod engine;
 mod strategies;
+mod tables;
 
 use engine::{BET, simulate};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};

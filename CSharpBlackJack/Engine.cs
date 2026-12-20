@@ -3,108 +3,20 @@ using System.Runtime.CompilerServices;
 
 namespace CSharpBlackJack;
 
-internal sealed class Engine
+internal sealed partial class Engine
 {
   public const int Bet = 10;
-  private const int Players = 5, MaxHands = 4, Cards = 8 * 52, Cut = 52;
-  private const int Ace = 11, Ranks = 12;
-  private const int Stride = 16;
-  private const int Bust = 0, Natural = 1, Totals = 22, Doubled = Totals;
-  private const int Split = 2 * Totals, Hit = Split + 1;
-  private const int DoubleDown = Hit + 2 * Totals, States = DoubleDown + 2 * Totals;
-  private static readonly sbyte[] HiLo = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
-
-  private readonly struct Step(int state, int count)
-  {
-    public readonly byte State = (byte)state;
-    public readonly sbyte Count = (sbyte)count;
-  }
-
-  private sealed class Strategy
-  {
-    public readonly Step[] Open = new Step[Ranks * Stride];
-    public readonly Step[] Draw = new Step[States * Stride];
-    public readonly int[] NoSplit = new int[Ranks];
-  }
-
-  private readonly Strategy[] strategies = new Strategy[Ranks];
-  private readonly int[] payouts = new int[Totals * Split];
+  private const int Players = 5, MaxHands = 4, Cards = 8 * 52, CutCards = 52;
   private readonly byte[] original = new byte[Cards + 1];
   private readonly byte[] cards = new byte[Cards + 1];
-  private int used, count;
+  private int used, runningCount;
   private readonly int[] scores = new int[Players];
   private readonly (int Seat, int Score)[] extras = new (int, int)[Players * (MaxHands - 1)];
   private int extraCount;
 
-  private static (int, bool) AddCard(int total, bool soft, int card)
-  {
-    if (card == Ace && (soft || total >= 11)) card = 1;
-    soft |= card == Ace;
-    total += card;
-    return total > 21 && soft ? (total - 10, false) : (total, soft);
-  }
-
   public Engine()
   {
-    var hard = Strategies.Array2dToMap(Strategies.StratHard);
-    var soft = Strategies.Array2dToMap(Strategies.StratSoft);
-    var pairs = Strategies.Array2dToMap(Strategies.StratSplit);
-
-    int Decide(int up, int total, bool isSoft, bool initial, int pair = 0)
-    {
-      if (total > 21) return Bust;
-      int hand = total + (isSoft ? Totals : 0);
-      if (up == 0) return total >= 17 ? total : Hit + hand;
-      if (total == 21) return initial ? Natural : 21;
-      char action = pair is not (0 or 5 or 10) ? pairs[pair * Ranks + up]
-          : (isSoft ? soft : hard)[total * Ranks + up];
-      return action switch
-      {
-        'S' => total,
-        'P' => Split,
-        'D' when initial => DoubleDown + hand,
-        'D' when isSoft && total == 18 => 18,
-        _ => Hit + hand
-      };
-    }
-
-    for (int up = 0; up <= Ace; up++)
-    {
-      if (up == 1) continue;
-      var s = strategies[up] = new Strategy();
-      for (int a = 2; a <= Ace; a++)
-      for (int b = 2; b <= Ace; b++)
-      {
-        var (total, isSoft) = AddCard(a, a == Ace, b);
-        int state = Decide(up, total, isSoft, true, a == b ? a : 0);
-        s.Open[a * Stride + b] = new Step(state, HiLo[a] + HiLo[b]);
-        if (state == Split && a != Ace)
-          s.NoSplit[a] = Decide(up, total, isSoft, true);
-      }
-      for (int state = 0; state < States; state++)
-      for (int card = 2; card <= Ace; card++)
-      {
-        int index = state * Stride + card;
-        if (state < Hit)
-        {
-          s.Draw[index] = new Step(state, 0);
-          continue;
-        }
-        int hand = (state - Hit) % (2 * Totals);
-        var (total, isSoft) = AddCard(hand % Totals, hand >= Totals, card);
-        int next = state >= DoubleDown ? Doubled + (total > 21 ? Bust : total)
-            : Decide(up, total, isSoft, false);
-        s.Draw[index] = new Step(next, HiLo[card]);
-      }
-    }
-
-    for (int d = 0; d < Totals; d++)
-    for (int p = 0; p < Split; p++)
-    {
-      int total = p % Totals, stake = p >= Doubled ? 4 : 2;
-      payouts[d * Split + p] = p == Natural ? 3
-          : total == Bust ? -stake : Math.Sign(total - d) * stake;
-    }
+    BuildTables();
     ReadOnlySpan<byte> values = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10];
     for (int i = 0; i < Cards; i++) original[Cards - 1 - i] = values[i % 13];
     original[Cards] = 10;
@@ -113,7 +25,7 @@ internal sealed class Engine
   private void Shuffle(ref ulong seed)
   {
     Array.Copy(original, cards, original.Length);
-    used = count = 0;
+    used = runningCount = 0;
     ulong x = seed;
     for (int i = 0; i < Cards - 1; i++)
     {
@@ -132,32 +44,32 @@ internal sealed class Engine
     seed = x;
   }
 
-  private int Take()
+  private int TakeCard()
   {
     if (used >= Cards) throw new InvalidOperationException("Shoe exhausted");
     return cards[used++];
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  private int Finish(Strategy s, int state)
+  private int FinishHand(Strategy strategy, int state)
   {
-    while (state >= Hit)
+    while (state >= HitBase)
     {
-      Step next = s.Draw[state * Stride + Take()];
-      count += next.Count;
+      Step next = strategy.Draw[state * Stride + TakeCard()];
+      runningCount += next.CountDelta;
       state = next.State;
     }
     return state;
   }
 
-  private int SplitHand(Strategy s, int rank, int seat)
+  private int SplitHand(Strategy strategy, int rank, int seat)
   {
     int hands = 2, first = 0;
     for (int i = 0; i < hands; i++)
     {
-      int card = Take();
-      count += HiLo[card];
-      int state = s.Open[rank * Stride + card].State;
+      int card = TakeCard();
+      runningCount += HiLo[card];
+      int state = strategy.Opening[rank * Stride + card].State;
       if (rank == Ace) state = card == Ace ? 12 : Ace + card;
       else if (state == Split)
       {
@@ -167,62 +79,63 @@ internal sealed class Engine
           i--;
           continue;
         }
-        state = s.NoSplit[rank];
+        state = strategy.WithoutSplit[rank];
       }
-      int score = Finish(s, state);
+      int score = FinishHand(strategy, state);
       if (i == 0) first = score;
       else extras[extraCount++] = (seat, score);
     }
     return first;
   }
 
-  private static bool NeedsDealer(int score) => (score > Natural) & (score != Doubled);
+  private static bool NeedsDealer(int score) => (score > Natural) & (score != DoubledOffset);
 
-  private void Round(long[] earnings)
+  private void PlayRound(long[] earnings)
   {
-    int halfBet = Bet / 2 * Math.Max(1, count * 52 / (Cards - used) - 1);
+    int halfBet = Bet / 2 * Math.Max(1, runningCount * 52 / (Cards - used) - 1);
     int start = used;
     used += 2 * (Players + 1);
-    int up = cards[start + Players];
-    Strategy dealer = strategies[0], s = strategies[up];
-    Step house = dealer.Open[up * Stride + cards[used - 1]];
-    count += house.Count;
-    if (house.State == 21)
+    int upcard = cards[start + Players];
+    Strategy dealer = strategies[0], strategy = strategies[upcard];
+    Step dealerOpening = dealer.Opening[upcard * Stride + cards[used - 1]];
+    runningCount += dealerOpening.CountDelta;
+    if (dealerOpening.State == 21)
     {
       for (int i = 0; i < Players; i++)
       {
-        Step open = s.Open[cards[start + i] * Stride + cards[start + i + Players + 1]];
-        count += open.Count;
-        if (open.State != Natural) earnings[i] -= 2 * halfBet;
+        Step opening = strategy.Opening[cards[start + i] * Stride + cards[start + i + Players + 1]];
+        runningCount += opening.CountDelta;
+        if (opening.State != Natural) earnings[i] -= 2 * halfBet;
       }
       return;
     }
 
     extraCount = 0;
-    bool active = false;
+    bool dealerNeeded = false;
     for (int i = 0; i < Players; i++)
     {
       int rank = cards[start + i];
-      Step open = s.Open[rank * Stride + cards[start + i + Players + 1]];
-      Step next = s.Draw[open.State * Stride + cards[used]];
-      used += open.State >= Hit ? 1 : 0;
+      Step opening = strategy.Opening[rank * Stride + cards[start + i + Players + 1]];
+      Step next = strategy.Draw[opening.State * Stride + cards[used]];
+      used += opening.State >= HitBase ? 1 : 0;
       if (used > Cards) throw new InvalidOperationException("Shoe exhausted");
-      count += open.Count + next.Count;
+      runningCount += opening.CountDelta + next.CountDelta;
       int state = next.State;
       if (state >= Split)
-        state = state == Split ? SplitHand(s, rank, i) : Finish(s, state);
+        state = state == Split ? SplitHand(strategy, rank, i) : FinishHand(strategy, state);
       scores[i] = state;
-      active |= NeedsDealer(state);
+      dealerNeeded |= NeedsDealer(state);
     }
     for (int i = 0; i < extraCount; i++)
-      active |= NeedsDealer(extras[i].Score);
-    int row = (active ? Finish(dealer, house.State) : Bust) * Split;
+      dealerNeeded |= NeedsDealer(extras[i].Score);
+    int dealerTotal = dealerNeeded ? FinishHand(dealer, dealerOpening.State) : Bust;
+    int payoutRow = dealerTotal * ScoreCount;
     for (int i = 0; i < Players; i++)
-      earnings[i] += payouts[row + scores[i]] * halfBet;
+      earnings[i] += payouts[payoutRow + scores[i]] * halfBet;
     for (int i = 0; i < extraCount; i++)
     {
       var (seat, score) = extras[i];
-      earnings[seat] += payouts[row + score] * halfBet;
+      earnings[seat] += payouts[payoutRow + score] * halfBet;
     }
   }
 
@@ -234,7 +147,7 @@ internal sealed class Engine
     while (played < rounds)
     {
       Shuffle(ref seed);
-      while (played < rounds && Cards - used >= Cut)
+      while (played < rounds && Cards - used >= CutCards)
       {
         played++;
         if (played == nextProgress)
@@ -242,7 +155,7 @@ internal sealed class Engine
           Console.Error.Write($"\tProgress: {played * 100 / rounds}%\r");
           nextProgress += interval;
         }
-        Round(earnings);
+        PlayRound(earnings);
       }
     }
     return earnings;

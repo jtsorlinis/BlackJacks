@@ -11,162 +11,12 @@ const (
 	maxHands = 4
 	bet      = 10
 	cards    = 8 * 52
-	cut      = 52
-	ace      = 11
-	ranks    = 12
-	rowSize  = 16
-
-	bust       = 0
-	natural    = 1
-	totals     = 22
-	doubled    = totals
-	split      = 2 * totals
-	hit        = split + 1
-	doubleDown = hit + 2*totals
-	states     = doubleDown + 2*totals
+	cutCards = 52
 )
 
-var hiLo = [ranks]int8{0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1}
-
-type step struct {
-	state byte
-	count int8
-}
-
-type strategy struct {
-	open    [ranks][rowSize]step
-	draw    [states][rowSize]step
-	noSplit [ranks]byte
-}
-
-type tables struct {
-	firstDraw [states]int
-	seats     [ranks]strategy
-	dealer    strategy
-	payout    [totals][split]int
-}
-
-func addCard(total int, soft bool, card int) (int, bool) {
-	if card == ace && (soft || total >= 11) {
-		card = 1
-	}
-	soft = soft || card == ace
-	total += card
-	if total > 21 && soft {
-		return total - 10, false
-	}
-	return total, soft
-}
-
-func newTables() *tables {
-	hard, soft, pairs := array2dToMap(stratHard), array2dToMap(stratSoft), array2dToMap(stratSplit)
-	decide := func(up, total int, isSoft, initial bool, pair int) byte {
-		if total > 21 {
-			return bust
-		}
-		hand := total
-		chart := hard
-		if isSoft {
-			hand += totals
-			chart = soft
-		}
-		if up == 0 {
-			if total >= 17 {
-				return byte(total)
-			}
-			return byte(hit + hand)
-		}
-		if total == 21 && initial {
-			return natural
-		}
-		action := chart[total*ranks+up]
-		if pair != 0 && pair != 5 && pair != 10 {
-			action = pairs[pair*ranks+up]
-		}
-		switch action {
-		case 'P':
-			return split
-		case 'S':
-			return byte(total)
-		case 'D':
-			if initial {
-				return byte(doubleDown + hand)
-			}
-			if isSoft && total == 18 {
-				return 18
-			}
-		}
-		return byte(hit + hand)
-	}
-	t := new(tables)
-	for state := hit; state < states; state++ {
-		t.firstDraw[state] = 1
-	}
-	for up := 0; up <= ace; up++ {
-		if up == 1 {
-			continue
-		}
-		s := &t.seats[up]
-		if up == 0 {
-			s = &t.dealer
-		}
-		for a := 2; a <= ace; a++ {
-			for b := 2; b <= ace; b++ {
-				total, isSoft := addCard(a, a == ace, b)
-				pair := 0
-				if a == b {
-					pair = a
-				}
-				state := decide(up, total, isSoft, true, pair)
-				s.open[a][b] = step{state, hiLo[a] + hiLo[b]}
-				if state == split && a != ace {
-					s.noSplit[a] = decide(up, total, isSoft, true, 0)
-				}
-			}
-		}
-		for state := range states {
-			for c := 2; c <= ace; c++ {
-				if state < hit {
-					s.draw[state][c] = step{byte(state), 0}
-					continue
-				}
-				hand := (state - hit) % (2 * totals)
-				total, isSoft := addCard(hand%totals, hand >= totals, c)
-				var next byte
-				if state >= doubleDown {
-					if total > 21 {
-						total = bust
-					}
-					next = byte(doubled + total)
-				} else {
-					next = decide(up, total, isSoft, false, 0)
-				}
-				s.draw[state][c] = step{next, hiLo[c]}
-			}
-		}
-	}
-	for d := range totals {
-		for p := range split {
-			total, stake := p%totals, 2
-			if p >= doubled {
-				stake = 4
-			}
-			switch {
-			case p == natural:
-				t.payout[d][p] = 3
-			case total == bust || total < d:
-				t.payout[d][p] = -stake
-			case total > d:
-				t.payout[d][p] = stake
-			}
-		}
-	}
-	return t
-}
-
 type shoe struct {
-	cards       [cards + 1]byte
-	used, count int
+	cards              [cards + 1]byte
+	used, runningCount int
 }
 
 func sample(x, n uint64) (uint64, uint64) {
@@ -194,19 +44,19 @@ func (s *shoe) shuffle(seed *uint64) {
 	*seed = x
 }
 
-func (s *shoe) take() byte {
+func (s *shoe) takeCard() byte {
 	if s.used >= cards {
 		panic("shoe exhausted")
 	}
-	c := s.cards[s.used]
+	card := s.cards[s.used]
 	s.used++
-	return c
+	return card
 }
 
-func (s *shoe) finish(t *strategy, state byte) byte {
-	for state >= hit {
-		next := t.draw[state][s.take()]
-		s.count += int(next.count)
+func (s *shoe) finishHand(strategy *strategy, state byte) byte {
+	for state >= hitBase {
+		next := strategy.draw[state][s.takeCard()]
+		s.runningCount += int(next.countDelta)
 		state = next.state
 	}
 	return state
@@ -219,19 +69,19 @@ type extra struct {
 
 type extraHands struct {
 	hands [players * (maxHands - 1)]extra
-	n     int
+	count int
 }
 
-func (s *shoe) splitHand(t *strategy, rank byte, seat int, extras *extraHands) byte {
+func (s *shoe) splitHand(strategy *strategy, rank byte, seat int, extras *extraHands) byte {
 	var first byte
 	hands := 2
 	for i := 0; i < hands; i++ {
-		c := s.take()
-		s.count += int(hiLo[c])
-		state := t.open[rank][c].state
+		card := s.takeCard()
+		s.runningCount += int(hiLo[card])
+		state := strategy.opening[rank][card].state
 		if rank == ace {
-			state = ace + c
-			if c == ace {
+			state = ace + card
+			if card == ace {
 				state = 12
 			}
 		} else if state == split {
@@ -240,36 +90,36 @@ func (s *shoe) splitHand(t *strategy, rank byte, seat int, extras *extraHands) b
 				i--
 				continue
 			}
-			state = t.noSplit[rank]
+			state = strategy.withoutSplit[rank]
 		}
-		score := s.finish(t, state)
+		score := s.finishHand(strategy, state)
 		if i == 0 {
 			first = score
 		} else {
-			extras.hands[extras.n] = extra{seat, score}
-			extras.n++
+			extras.hands[extras.count] = extra{seat, score}
+			extras.count++
 		}
 	}
 	return first
 }
 
 func needsDealer(score byte) bool {
-	return score > natural && score != doubled
+	return score > natural && score != doubledOffset
 }
 
-func (s *shoe) round(t *tables, earnings *[players]int64) {
-	halfBet := bet / 2 * max(1, s.count*52/(cards-s.used)-1)
+func (s *shoe) playRound(lookup *tables, earnings *[players]int64) {
+	halfBet := bet / 2 * max(1, s.runningCount*52/(cards-s.used)-1)
 	deal := s.cards[s.used : s.used+2*(players+1)]
 	s.used += len(deal)
-	up := deal[players]
-	strategy := &t.seats[up]
-	house := t.dealer.open[up][deal[len(deal)-1]]
-	s.count += int(house.count)
-	if house.state == 21 {
+	upcard := deal[players]
+	strategy := &lookup.byUpcard[upcard]
+	dealerOpening := lookup.dealer.opening[upcard][deal[len(deal)-1]]
+	s.runningCount += int(dealerOpening.countDelta)
+	if dealerOpening.state == 21 {
 		for i := range players {
-			open := strategy.open[deal[i]][deal[i+players+1]]
-			s.count += int(open.count)
-			if open.state != natural {
+			opening := strategy.opening[deal[i]][deal[i+players+1]]
+			s.runningCount += int(opening.countDelta)
+			if opening.state != natural {
 				earnings[i] -= int64(2 * halfBet)
 			}
 		}
@@ -277,45 +127,45 @@ func (s *shoe) round(t *tables, earnings *[players]int64) {
 	}
 	var scores [players]byte
 	var extras extraHands
-	active := false
+	dealerNeeded := false
 	for i := range players {
-		a, b := deal[i], deal[i+players+1]
-		open := strategy.open[a][b]
-		next := strategy.draw[open.state][s.cards[s.used]]
-		s.used += t.firstDraw[open.state]
+		first, second := deal[i], deal[i+players+1]
+		opening := strategy.opening[first][second]
+		next := strategy.draw[opening.state][s.cards[s.used]]
+		s.used += lookup.firstDraw[opening.state]
 		if s.used > cards {
 			panic("shoe exhausted")
 		}
-		s.count += int(open.count + next.count)
+		s.runningCount += int(opening.countDelta + next.countDelta)
 		state := next.state
 		if state >= split {
 			if state == split {
-				state = s.splitHand(strategy, a, i, &extras)
+				state = s.splitHand(strategy, first, i, &extras)
 			} else {
-				state = s.finish(strategy, state)
+				state = s.finishHand(strategy, state)
 			}
 		}
 		scores[i] = state
-		active = active || needsDealer(state)
+		dealerNeeded = dealerNeeded || needsDealer(state)
 	}
-	for _, x := range extras.hands[:extras.n] {
-		active = active || needsDealer(x.score)
+	for _, hand := range extras.hands[:extras.count] {
+		dealerNeeded = dealerNeeded || needsDealer(hand.score)
 	}
-	d := byte(bust)
-	if active {
-		d = s.finish(&t.dealer, house.state)
+	dealerTotal := byte(bust)
+	if dealerNeeded {
+		dealerTotal = s.finishHand(&lookup.dealer, dealerOpening.state)
 	}
-	pay := &t.payout[d]
+	payoutRow := &lookup.payout[dealerTotal]
 	for i, score := range scores {
-		earnings[i] += int64(pay[score] * halfBet)
+		earnings[i] += int64(payoutRow[score] * halfBet)
 	}
-	for _, x := range extras.hands[:extras.n] {
-		earnings[x.seat] += int64(pay[x.score] * halfBet)
+	for _, hand := range extras.hands[:extras.count] {
+		earnings[hand.seat] += int64(payoutRow[hand.score] * halfBet)
 	}
 }
 
 func simulate(rounds int, seed uint64) (earnings [players]int64) {
-	t := newTables()
+	lookup := newTables()
 	var original shoe
 	ranks := [13]byte{11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10}
 	for i := range cards {
@@ -330,13 +180,13 @@ func simulate(rounds int, seed uint64) (earnings [players]int64) {
 	for played < rounds {
 		s := original
 		s.shuffle(&seed)
-		for played < rounds && cards-s.used >= cut {
+		for played < rounds && cards-s.used >= cutCards {
 			played++
 			if played == nextProgress {
 				fmt.Fprintf(os.Stderr, "\tProgress: %d%%\r", int64(played)*100/int64(rounds))
 				nextProgress += interval
 			}
-			s.round(t, &earnings)
+			s.playRound(lookup, &earnings)
 		}
 	}
 	return

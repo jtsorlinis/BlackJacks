@@ -29,12 +29,31 @@ shuffle. Without a seed, Python and TypeScript use their runtime random
 generators and the other ports use time-seeded Wyrand. The seeded paths in
 Python and TypeScript use large integers and cost more than their defaults.
 
+The printed time includes building the lookup tables, shuffling and playing
+the requested rounds. The benchmark also measures process startup and
+printing the results. Returns round to the nearest hundredth with ties to
+even. TypeScript's `formatReturnHalfEven` corrects exact halfway cases
+where `toFixed(2)` would round away from zero.
+
 Final balances and elapsed time go to stdout. Above 1,000 rounds, stderr
 shows `Progress: N%` every `floor(rounds / 100)` rounds. Each update starts
 with a tab and ends with a carriage return. As on `master`, the last update
 can be below 100% when the interval doesn't divide the round count.
 
 ## Keeping the ports in sync
+
+Each port has four source files. The names follow the language's conventions.
+
+| File | Responsibility |
+| --- | --- |
+| `main` (`Program` in C#) | Parse arguments, time the run and report results. |
+| `strategies` | Define the hard, soft and pair strategy charts. |
+| `tables` | Evaluate hands and build the opening, draw and payout tables. |
+| `engine` | Shuffle the shoe, play hands, settle bets and report progress. |
+
+C and C++ compile a single translation unit. Their engines and tables live
+in `engine.h` and `tables.h`. In C#, `Engine.cs` and `Tables.cs` share a
+partial class so the tables stay private to the engine.
 
 Each seat owns one score. A split keeps its first score in that slot and
 adds only the remaining `(seat, score)` pairs to `extras`. A seat can play
@@ -44,10 +63,19 @@ hand is a natural, a bust or a doubled bust. The `needsDealer` helper
 checks that rule for both primary and extra hands.
 
 The opening and draw tables use 16 entries per row. Each step stores the
-next state and the Hi-Lo count change. The first lookup peeks at the next
-card. Only hits and doubles consume it. The extra slot at the end of the
-shoe makes a final peek safe. A finished hand stores its total with an
-offset for a doubled bet. Drawing states also encode a soft ace.
+next state and the Hi-Lo change to add to the shoe's running count. The
+first draw lookup peeks at the next card. Only hits and doubles consume
+it. The extra slot at the end of the shoe makes a final peek safe.
+
+| State | Meaning |
+| --- | --- |
+| Below `SCORE_COUNT` | A finished hand. Bust and natural have special scores. Doubled hands add `DOUBLED_OFFSET` to the score. |
+| `SPLIT` | Play the pair as separate hands, subject to the split limit. |
+| From `HIT_BASE` to just below `DOUBLE_DOWN_BASE` | Draw and decide again. |
+| `DOUBLE_DOWN_BASE` and above | Double the bet, draw once and stop. |
+
+Drawing states add the hand total to the corresponding base. A soft hand
+adds another `TOTAL_COUNT` so the next draw can adjust the ace if needed.
 
 The seeded shuffle uses [Wyrand](https://github.com/lemire/testingRNG)
 and [multiply-high range reduction](https://github.com/lemire/FastShuffleExperiments).
@@ -65,7 +93,7 @@ Recheck them when changing the shared algorithm or the toolchains.
 | Rust | Use a `Rank` enum and allocate one draw row per possible byte value. |
 | Go | Look up the number of cards consumed on the first draw in `firstDraw`. |
 | TypeScript | Pack the state and signed count change into one 16-bit entry. |
-| Python | Reverse the shuffled shoe once and keep the round loop inside `simulate`. |
+| Python | Reverse the shuffled shoe once. Cache the first draw row and card consumption in each opening entry. Run the draw loops inline. |
 
 ## Benchmark and verify
 
@@ -84,7 +112,7 @@ python3 verify.py C Rust Node Python # Only the named entries
 
 The checks compare each player's earnings and return, the casino balance and
 the requested round count with results captured from the original C simulator
-at `db22547`. Cases include a shoe change, a shuffle retry and exact stderr
-output on both sides of the progress threshold. Python, PyPy, Node and Bun
-also replay fixed runtime random streams against their original default
-deals without passing a simulator seed.
+at `db22547`. Cases include a shoe change, a shuffle retry, halfway rounding
+and exact stderr output on both sides of the progress threshold.
+Python, PyPy, Node and Bun also replay fixed runtime random streams against
+their original default deals without passing a simulator seed.

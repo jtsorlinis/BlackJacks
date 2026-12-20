@@ -1,7 +1,5 @@
 #include "engine.h"
 
-#include "strategies.h"
-
 #include <errno.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -29,14 +27,6 @@ int main(int argc, char **argv) {
   if (!rounds) usage();
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);
-  char *hard = array_to_map(strat_hard, 21);
-  char *soft = array_to_map(strat_soft, 10);
-  char *pairs = array_to_map(strat_split, 9);
-  init_tables((Charts){hard, soft, pairs});
-  free(hard);
-  free(soft);
-  free(pairs);
-
   int64_t balances[PLAYERS] = {0};
   simulate(rounds, seed, balances);
   clock_gettime(CLOCK_MONOTONIC, &end);
