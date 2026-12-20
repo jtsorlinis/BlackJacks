@@ -10,6 +10,8 @@ const (
 	cut      = 52
 	ace      = 11
 	ranks    = 12
+	// Pad card rows to a power of two so each lookup needs only a shift.
+	rowSize = 16
 
 	// Finished hands are scores, optionally offset by doubled.
 	bust       = 0
@@ -30,15 +32,16 @@ type step struct {
 }
 
 type strategy struct {
-	open    [ranks][ranks]step
-	draw    [states][ranks]step
+	open    [ranks][rowSize]step
+	draw    [states][rowSize]step
 	noSplit [ranks]byte
 }
 
 type tables struct {
-	seats  [ranks]strategy
-	dealer strategy
-	payout [totals][split]int
+	firstDraw [states]int
+	seats     [ranks]strategy
+	dealer    strategy
+	payout    [totals][split]int
 }
 
 func addCard(total int, soft bool, card int) (int, bool) {
@@ -94,6 +97,10 @@ func newTables() *tables {
 		return byte(hit + hand)
 	}
 	t := new(tables)
+	// Only hits and doubles consume the card at the top of the shoe.
+	for state := hit; state < states; state++ {
+		t.firstDraw[state] = 1
+	}
 	for up := 0; up <= ace; up++ {
 		if up == 1 {
 			continue
@@ -162,22 +169,29 @@ type shoe struct {
 	used, count int
 }
 
+// Wyrand with multiply-high range reduction.
+func sample(x, n uint64) (uint64, uint64) {
+	hi, lo := bits.Mul64(x, x^0xe7037ed1a0b428db)
+	return bits.Mul64(hi^lo, n)
+}
+
 func (s *shoe) shuffle(seed *uint64) {
-	// Wyrand with multiply-high reduction and rejection of the biased tail.
+	const increment = 0xa0761d6478bd642f
 	x := *seed
 	for i := 0; i < cards-1; i++ {
 		n := uint64(cards - i)
-		for {
-			x += 0xa0761d6478bd642f
-			hi, lo := bits.Mul64(x, x^0xe7037ed1a0b428db)
-			index, low := bits.Mul64(hi^lo, n)
-			if low < n && low < -n%n {
-				continue
+		x += increment
+		index, low := sample(x, n)
+		// Only the tiny biased tail needs a division or another sample.
+		if low < n {
+			threshold := -n % n
+			for low < threshold {
+				x += increment
+				index, low = sample(x, n)
 			}
-			j := cards - 1 - int(index)
-			s.cards[i], s.cards[j] = s.cards[j], s.cards[i]
-			break
 		}
+		j := cards - 1 - int(index)
+		s.cards[i], s.cards[j] = s.cards[j], s.cards[i]
 	}
 	*seed = x
 }
@@ -266,18 +280,19 @@ func (s *shoe) round(t *tables, earnings *[players]int64) {
 		a, b := deal[i], deal[i+players+1]
 		open := strategy.open[a][b]
 		next := strategy.draw[open.state][s.cards[s.used]]
-		if open.state >= hit {
-			s.used++
-		}
+		s.used += t.firstDraw[open.state]
 		if s.used > cards {
 			panic("shoe exhausted")
 		}
 		s.count += int(open.count + next.count)
 		state := next.state
-		if state == split {
-			state = s.splitHand(strategy, a, i, &extras)
-		} else if state >= hit {
-			state = s.finish(strategy, state)
+		// Scores below split are final after the first draw or peek.
+		if state >= split {
+			if state == split {
+				state = s.splitHand(strategy, a, i, &extras)
+			} else {
+				state = s.finish(strategy, state)
+			}
 		}
 		scores[i] = state
 		active = active || (state > natural && state != doubled)
