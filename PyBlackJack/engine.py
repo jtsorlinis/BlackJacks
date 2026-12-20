@@ -91,22 +91,22 @@ def payout(dealer, score):
 
 STRATEGIES = [make_strategy(up) for up in range(RANKS)]
 PAYOUT = [[payout(d, p) for p in range(SPLIT)] for d in range(TOTALS)]
-SHUFFLE = [(i, CARDS - i, (CARDS - i - 1).bit_length()) for i in range(CARDS - 1)]
+SHUFFLE = [(i, i.bit_length()) for i in range(CARDS - 1, 0, -1)]
 
 
 def shuffle(cards, seed):
     if seed is None:
-        for i, n, bits in SHUFFLE:
+        for i, bits in SHUFFLE:
             j = getrandbits(bits)
-            while j >= n:
+            while j > i:
                 j = getrandbits(bits)
-            j += i
             cards[i], cards[j] = cards[j], cards[i]
         return None
 
     # With an explicit seed, reproduce the unsigned 64-bit C shuffle exactly.
     mask = (1 << 64) - 1
-    for i, n, _ in SHUFFLE:
+    for i in range(CARDS - 1):
+        n = CARDS - i
         while True:
             seed = (seed + 0xa0761d6478bd642f) & mask
             x = seed * (seed ^ 0xe7037ed1a0b428db)
@@ -164,7 +164,8 @@ def simulate(rounds, seed=None):
             rounds -= 1
             half_bet = BET // 2 * max(1, count * 52 // (CARDS - used) - 1)
             start = used
-            used += 2 * (PLAYERS + 1)
+            second = start + PLAYERS + 1
+            used = second + PLAYERS + 1
             up = cards[start + PLAYERS]
             strategy = STRATEGIES[up]
             opening, draw, _ = strategy
@@ -172,7 +173,7 @@ def simulate(rounds, seed=None):
             count += delta
             if dealer == 21:
                 for i in seats:
-                    state, delta, _, _ = opening[cards[start + i]][cards[start + i + PLAYERS + 1]]
+                    state, delta, _, _ = opening[cards[start + i]][cards[second + i]]
                     count += delta
                     if state != NATURAL:
                         earnings[i] -= 2 * half_bet
@@ -182,7 +183,7 @@ def simulate(rounds, seed=None):
             hands = PLAYERS
             for i in seats:
                 rank = cards[start + i]
-                _, delta, row, take = opening[rank][cards[start + i + PLAYERS + 1]]
+                _, delta, row, take = opening[rank][cards[second + i]]
                 state, change = row[cards[used]]
                 used += take
                 count += delta + change
