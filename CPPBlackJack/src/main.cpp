@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
-#include <mimalloc-new-delete.h>
 #include <string_view>
 
 #include "engine.h"

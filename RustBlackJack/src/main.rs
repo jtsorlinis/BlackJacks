@@ -2,11 +2,7 @@ mod engine;
 mod strategies;
 
 use engine::{BET, simulate};
-use mimalloc::MiMalloc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-
-#[global_allocator]
-static GLOBAL: MiMalloc = MiMalloc;
 
 fn usage() -> ! {
     eprintln!("Usage: rust_black_jack [rounds [seed]]");
