@@ -76,16 +76,23 @@ private struct Strategy {
 }
 
 struct Engine {
+    // Busts (including doubled busts) and naturals are settled before dealer draws.
+    private let needsDealer = (0..<split).map { $0 > natural && $0 != doubled ? 1 : 0 }
     private let strategies: [Strategy]
     private var payout = [Int](repeating: 0, count: totals * split)
-    private var original = [UInt8](repeating: 10, count: cards + 1)
-    private var shoe = [UInt8](repeating: 10, count: cards + 1)
+    // Eight decks plus the peek slot, and up to four hands per seat.
+    private typealias Shoe = InlineArray<417, UInt8>
+    private typealias Hands = InlineArray<20, Int>
+    private var original = Shoe(repeating: 10)
+    private var shoe = Shoe(repeating: 10)
     private var used = 0, count = 0
-    private var scores = [Int](repeating: 0, count: players * maxHands)
-    private var owners = Array(0..<(players * maxHands))
+    private var scores = Hands(repeating: 0)
+    private var owners = Hands(repeating: 0)
     private var hands = 0
 
     init() {
+        precondition(shoe.count == cards + 1 && scores.count == players * maxHands)
+        for seat in 0..<players { owners[seat] = seat }
         let hard = Strategies.arrayToMap(Strategies.stratHard)
         let soft = Strategies.arrayToMap(Strategies.stratSoft)
         let pairs = Strategies.arrayToMap(Strategies.stratSplit)
@@ -104,20 +111,29 @@ struct Engine {
     private mutating func shuffle(_ seed: inout UInt64) {
         used = 0
         count = 0
-        shoe.withUnsafeMutableBufferPointer { buffer in
-            _ = buffer.update(from: original)
-            for i in 0..<(cards - 1) {
-                let n = UInt64(cards - i)
-                // Wyrand with unbiased multiply-high range reduction.
-                while true {
-                    seed &+= 0xa0761d6478bd642f
-                    let x = seed.multipliedFullWidth(by: seed ^ 0xe7037ed1a0b428db)
-                    let m = (x.high ^ x.low).multipliedFullWidth(by: n)
-                    if m.low < n && m.low < (0 &- n) % n { continue }
-                    buffer.swapAt(i, cards - 1 - Int(m.high))
-                    break
-                }
+        shoe = original
+        // Generate a few indices together, then swap in Fisher-Yates order.
+        var targets = InlineArray<5, Int>(repeating: 0)
+        for i in stride(from: 0, to: cards - 1, by: targets.count) {
+            let size = min(targets.count, cards - 1 - i)
+            for k in 0..<size {
+                targets[k] = cards - 1 - indexBelow(cards - i - k, &seed)
             }
+            for k in 0..<size {
+                shoe.swapAt(i + k, targets[k])
+            }
+        }
+    }
+
+    @inline(__always)
+    private func indexBelow(_ bound: Int, _ seed: inout UInt64) -> Int {
+        let n = UInt64(bound)
+        // Wyrand with unbiased multiply-high range reduction.
+        while true {
+            seed &+= 0xa0761d6478bd642f
+            let x = seed.multipliedFullWidth(by: seed ^ 0xe7037ed1a0b428db)
+            let m = (x.high ^ x.low).multipliedFullWidth(by: n)
+            if m.low >= n || m.low >= (0 &- n) % n { return Int(m.high) }
         }
     }
 
@@ -185,7 +201,7 @@ struct Engine {
             return
         }
         hands = players
-        var active = false
+        var active = 0
         for i in 0..<players {
             let rank = Int(shoe[start + i])
             let open = s.open[rank * ranks + Int(shoe[start + i + players + 1])]
@@ -198,12 +214,12 @@ struct Engine {
                 state = state == split ? splitHand(s, rank, i) : finish(s, state)
             }
             scores[i] = state
-            if state > natural && state != doubled { active = true }
+            active |= needsDealer[state]
         }
-        for i in players..<hands where scores[i] > natural && scores[i] != doubled {
-            active = true
+        for i in players..<hands {
+            active |= needsDealer[scores[i]]
         }
-        let row = (active ? finish(dealer, Int(house.state)) : bust) * split
+        let row = (active != 0 ? finish(dealer, Int(house.state)) : bust) * split
         for i in 0..<hands {
             earnings[owners[i]] += payout[row + scores[i]] * halfBet
         }
