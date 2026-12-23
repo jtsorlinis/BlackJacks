@@ -11,30 +11,19 @@ char* ranks[] = {"A", "2", "3",  "4", "5", "6", "7",
                  "8", "9", "10", "J", "Q", "K"};
 char* suits[] = {"Clubs", "Hearts", "Spades", "Diamonds"};
 
-uint64_t state;
+uint32_t state;
 
-// From https://github.com/lemire/testingRNG
-uint64_t wyrand() {
-  state += UINT64_C(0xa0761d6478bd642f);
-  __uint128_t t = (__uint128_t)state * (state ^ UINT64_C(0xe7037ed1a0b428db));
-  return (t >> 64) ^ t;
+// From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
+uint32_t splitmix32() {
+  state += 0x9e3779b9;
+  uint32_t t = (state ^ (state >> 16)) * 0x21f0aaad;
+  t = (t ^ (t >> 15)) * 0x735a2d97;
+  return t ^ (t >> 15);
 }
 
-// use nearly divisionless technique found here
-// https://github.com/lemire/FastShuffleExperiments
-uint64_t rand_range(uint64_t s) {
-  uint64_t x = wyrand();
-  __uint128_t m = (__uint128_t)x * (__uint128_t)s;
-  uint64_t l = (uint64_t)m;
-  if (l < s) {
-    uint64_t t = -s % s;
-    while (l < t) {
-      x = wyrand();
-      m = (__uint128_t)x * (__uint128_t)s;
-      l = (uint64_t)m;
-    }
-  }
-  return m >> 64;
+// Scale a 32-bit random number down to 0..s-1
+uint32_t rand_range(uint32_t s) {
+  return ((uint64_t)splitmix32() * s) >> 32;
 }
 
 void CardPile__init(CardPile* cp, int numdecks) {

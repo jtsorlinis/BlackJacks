@@ -9,33 +9,23 @@ namespace CSharpBlackJack
   {
     private readonly List<Card> _originalCards;
 
-    private ulong state = (UInt64)DateTime.Now.Ticks;
+    private uint state = (uint)DateTime.Now.Ticks;
 
-    // From https://github.com/lemire/testingRNG
+    // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ulong wyRand()
+    private uint splitMix32()
     {
-      state += 0xa0761d6478bd642f;
-      var hi = Math.BigMul(state ^ 0xe7037ed1a0b428db, state, out ulong lo);
-      return hi ^ lo;
+      state += 0x9e3779b9;
+      var t = (state ^ (state >> 16)) * 0x21f0aaad;
+      t = (t ^ (t >> 15)) * 0x735a2d97;
+      return t ^ (t >> 15);
     }
 
-    // use nearly divisionless technique found here https://github.com/lemire/FastShuffleExperiments
+    // Scale a 32-bit random number down to 0..s-1
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ulong randRange(ulong s)
+    private uint randRange(uint s)
     {
-      var x = wyRand();
-      var mHi = Math.BigMul(x, s, out ulong mLo);
-      if (mLo < s)
-      {
-        var t = (ulong.MaxValue - s + 1) % s;
-        while (mLo < t)
-        {
-          x = wyRand();
-          mHi = Math.BigMul(x, s, out mLo);
-        }
-      }
-      return mHi;
+      return (uint)(((ulong)splitMix32() * s) >> 32);
     }
 
     public List<Card> mCards = new();
@@ -69,7 +59,7 @@ namespace CSharpBlackJack
       Span<Card> cardsSpan = CollectionsMarshal.AsSpan(mCards);
       for (var i = mCards.Count - 1; i > 0; i--)
       {
-        int j = (int)randRange((ulong)i + 1);
+        int j = (int)randRange((uint)i + 1);
         (cardsSpan[i], cardsSpan[j]) = (cardsSpan[j], cardsSpan[i]);
       }
     }

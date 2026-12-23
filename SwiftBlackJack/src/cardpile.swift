@@ -4,7 +4,7 @@ struct CardPile {
     let mDecks: Int
     var mCards: [UnsafeMutablePointer<Card>]
     var mOriginalCards: [UnsafeMutablePointer<Card>]
-    var state: UInt64
+    var state: UInt32
 
     init(_ decks: Int) {
         var cards: [UnsafeMutablePointer<Card>] = []
@@ -15,31 +15,24 @@ struct CardPile {
         mDecks = decks
         mOriginalCards = cards
         mCards = cards
-        state = UInt64(time(nil))
+        state = UInt32(truncatingIfNeeded: time(nil))
 
         refresh()
     }
 
-    // From https://github.com/lemire/testingRNG
+    // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
     @inline(__always)
-    private mutating func wyRand() -> UInt64 {
-        state &+= 0xa0761d6478bd642f
-        let t = state.multipliedFullWidth(by: state ^ 0xe7037ed1a0b428db)
-        return t.high ^ t.low
+    private mutating func splitMix32() -> UInt32 {
+        state &+= 0x9e3779b9
+        var t = (state ^ (state >> 16)) &* 0x21f0aaad
+        t = (t ^ (t >> 15)) &* 0x735a2d97
+        return t ^ (t >> 15)
     }
 
-    // use nearly divisionless technique found here https://github.com/lemire/FastShuffleExperiments
+    // Scale a 32-bit random number down to 0..s-1
     @inline(__always)
     private mutating func randRange(_ s: Int) -> Int {
-        let s = UInt64(s)
-        var m = wyRand().multipliedFullWidth(by: s)
-        if m.low < s {
-            let thresh = (0 &- s) % s
-            while m.low < thresh {
-                m = wyRand().multipliedFullWidth(by: s)
-            }
-        }
-        return Int(m.high)
+        return Int((UInt64(splitMix32()) * UInt64(s)) >> 32)
     }
 
     mutating func shuffle() {

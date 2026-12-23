@@ -1,30 +1,23 @@
 package main
 
 import (
-	"math/bits"
 	"strings"
 	"time"
 )
 
-var state = uint64(time.Now().Unix())
+var state = uint32(time.Now().Unix())
 
-// From https://github.com/lemire/testingRNG
-func wyrand() uint64 {
-	state += 0xa0761d6478bd642f
-	hi, lo := bits.Mul64(state^0xe7037ed1a0b428db, state)
-	return hi ^ lo
+// From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
+func splitmix32() uint32 {
+	state += 0x9e3779b9
+	t := (state ^ (state >> 16)) * 0x21f0aaad
+	t = (t ^ (t >> 15)) * 0x735a2d97
+	return t ^ (t >> 15)
 }
 
-// use nearly divisionless technique found here https://github.com/lemire/FastShuffleExperiments
+// Scale a 32-bit random number down to 0..s-1
 func rand_range(s uint64) uint64 {
-	mhi, mlo := bits.Mul64(wyrand(), s)
-	if mlo < s {
-		t := -s % s
-		for mlo < t {
-			mhi, mlo = bits.Mul64(wyrand(), s)
-		}
-	}
-	return mhi
+	return uint64(splitmix32()) * s >> 32
 }
 
 // CardPile class
