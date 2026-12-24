@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
-    <TieredPGO>true</TieredPGO>
+    <TieredPGO>false</TieredPGO>
     <StripSymbols>false</StripSymbols>
     <TargetFramework>net11.0</TargetFramework>
     <NoWarn>$(NoWarn);CS0162</NoWarn>

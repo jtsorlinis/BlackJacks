@@ -11,6 +11,32 @@ state and running count together. Finished hands use a payout table in units
 of half a bet, including the 3-to-2 natural payout. The casino balance is the
 negative sum of the five player balances.
 
+## Playing games side by side
+
+A modern CPU guesses which way each branch goes and loses time when it guesses
+wrong. Whether a hand draws another card is close to a coin toss, so playing
+one table from start to finish wastes much of the run on wrong guesses.
+
+Every port except Python therefore plays 64 separate games at once, on a
+single thread. Each game has its own shoe, count and earnings. All the games
+take the same step before any of them moves on.
+
+1. `deal` gives every game its twelve cards and looks up the opening hands.
+2. `finish_hands` plays one seat in every game. It lists the games whose hand
+   needs a card, draws one card for each, and keeps only the unfinished hands
+   on the list. It repeats until the list is empty.
+3. `start_dealer` skips the dealer's turn when no hand depends on it. The
+   dealer's hand then goes through `finish_hands` like any other.
+4. `settle` pays the hands. Games that reached the cut card drop out.
+
+Adding a game to the list always writes it, then moves the end of the list
+only if the hand is unfinished. That step has no branch to guess.
+
+The results are the same as playing one shoe after another. The random number
+state is a counter, so each shoe's starting seed is known in advance. When
+too few rounds remain to fill 64 shoes, the games finish one shoe at a time
+and stop at the exact round.
+
 ## Run
 
 Each executable accepts `[rounds [seed]]`. The default is 1,000,000 rounds.
@@ -59,17 +85,20 @@ increases the total up to four, and only a completed hand advances the
 finished count. The seat keeps the first score and adds the remaining
 `(seat, score)` pairs to `extras`. Split aces get one card each. A 21
 after a split pays even money. The dealer stands on soft 17 and skips
-drawing when every hand is a natural, a bust or a doubled bust. The
-`needsDealer` helper checks that rule for both primary and extra hands.
+drawing when every hand is a natural, a bust or a doubled bust. Those three
+have the lowest scores, so one comparison checks the rule.
+
+Each strategy is selected by the dealer's upcard. Two spare slots hold the
+other rules. `DEALER` draws to 17. `STAND_ALL` applies when the dealer has a
+natural: every seat keeps its opening total, so a natural counts as 21 and
+pushes while everything else loses.
 
 The opening and draw tables use 16 entries per row. Each step stores the
-next state and the Hi-Lo change to add to the shoe's running count. The
-first draw lookup peeks at the next card. Only hits and doubles consume
-it. The extra slot at the end of the shoe makes a final peek safe.
+next state and the Hi-Lo change to add to the shoe's running count.
 
 | State | Meaning |
 | --- | --- |
-| Below `SCORE_COUNT` | A finished hand. Bust and natural have special scores. Doubled hands add `DOUBLED_OFFSET` to the score. |
+| Below `SCORE_COUNT` | A finished hand. Bust, natural and doubled bust have special scores. Other doubled hands add `DOUBLED_OFFSET` to the total. |
 | `SPLIT` | Play the pair as separate hands, subject to the split limit. |
 | From `HIT_BASE` to just below `DOUBLE_DOWN_BASE` | Draw and decide again. |
 | `DOUBLE_DOWN_BASE` and above | Double the bet, draw once and stop. |
@@ -83,21 +112,22 @@ The original simulators dealt from the end of the shoe. These ports read
 forward, so they mirror the swap indices. Python shuffles in the original
 order and reverses the shoe once before dealing.
 
-CPython spends most of its run in the shuffle, because its integer
-arithmetic is slow at this size. Its time says more about that than about
-playing the hands.
+CPython's integer arithmetic is slow at this size, so it packs a whole shoe of
+random numbers into one large integer and computes them together. PyPy
+compiles the plain loop and is much slower with large integers, so it uses
+the loop. Both produce the same numbers.
 
 These implementation differences had a measurable benefit on an M4 Max.
 Recheck them when changing the shared algorithm or the toolchains.
 
 | Port | Difference |
 | --- | --- |
-| C, C++, Swift | Generate 32 shuffle indices at a time and apply the swaps in order. |
-| Swift | Call the five seats explicitly in deal order. |
-| Rust | Use a `Rank` enum and allocate one draw row per possible byte value. |
-| Go | Look up the number of cards consumed on the first draw in `firstDraw`. |
-| TypeScript | Pack the state and signed count change into one 16-bit entry. |
-| Python | Reverse the shuffled shoe once. Cache the first draw row and card consumption in each opening entry. Run the draw loops inline. |
+| C, C++, Rust, Swift | Compute the swap targets for 52 cards, then swap them. The compiler turns the first loop into vector instructions. The other ports use one loop. |
+| Swift, C# | Store each game's cards and hands inline. |
+| Rust, Swift, C# | List games by number. The other ports list references to them. |
+| C# | Turn off profile-guided optimization, which slows this code down. |
+| TypeScript | Pack the state and signed count change into one 16-bit entry. Count unfinished hands with `Number(condition)`, because a conditional expression compiles to a branch. Create the game lists again for each batch of shoes, because Node can be slower at storing references in a long-lived array. |
+| Python | Play one game at a time, because interpreter overhead outweighs wrong guesses. Reverse the shuffled shoe once. Run the draw loops inline. |
 
 ## Benchmark and verify
 

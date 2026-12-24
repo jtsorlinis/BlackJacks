@@ -1,12 +1,17 @@
 package main
 
+import "cmp"
+
 const (
-	ace     = 11
-	ranks   = 12
-	rowSize = 16
+	standAll = 0
+	dealer   = 1
+	ace      = 11
+	ranks    = 12
+	rowSize  = 16
 
 	bust           = 0
 	natural        = 1
+	doubledBust    = 2
 	totalCount     = 22
 	doubledOffset  = totalCount
 	scoreCount     = 2 * totalCount
@@ -30,10 +35,8 @@ type strategy struct {
 }
 
 type tables struct {
-	firstDraw [stateCount]int
-	byUpcard  [ranks]strategy
-	dealer    strategy
-	payout    [totalCount][scoreCount]int
+	strategies [ranks]strategy
+	payouts    [totalCount][scoreCount]int
 }
 
 func addCard(total int, soft bool, card int) (int, bool) {
@@ -60,7 +63,10 @@ func newTables() *tables {
 			handIndex += totalCount
 			chart = soft
 		}
-		if upcard == 0 {
+		if upcard == standAll {
+			return byte(total)
+		}
+		if upcard == dealer {
 			if total >= 17 {
 				return byte(total)
 			}
@@ -92,17 +98,8 @@ func newTables() *tables {
 		return byte(hitBase + handIndex)
 	}
 	result := new(tables)
-	for state := hitBase; state < stateCount; state++ {
-		result.firstDraw[state] = 1
-	}
-	for upcard := 0; upcard <= ace; upcard++ {
-		if upcard == 1 {
-			continue
-		}
-		strategy := &result.byUpcard[upcard]
-		if upcard == 0 {
-			strategy = &result.dealer
-		}
+	for upcard := range ranks {
+		strategy := &result.strategies[upcard]
 		for first := 2; first <= ace; first++ {
 			for second := 2; second <= ace; second++ {
 				total, isSoft := addCard(first, first == ace, second)
@@ -117,20 +114,16 @@ func newTables() *tables {
 				}
 			}
 		}
-		for state := range stateCount {
+		for state := hitBase; state < stateCount; state++ {
 			for card := 2; card <= ace; card++ {
-				if state < hitBase {
-					strategy.draw[state][card] = step{byte(state), 0}
-					continue
-				}
 				handIndex := (state - hitBase) % (2 * totalCount)
 				total, isSoft := addCard(handIndex%totalCount, handIndex >= totalCount, card)
 				var next byte
 				if state >= doubleDownBase {
-					if total > 21 {
-						total = bust
-					}
 					next = byte(doubledOffset + total)
+					if total > 21 {
+						next = doubledBust
+					}
 				} else {
 					next = decide(upcard, total, isSoft, false, 0)
 				}
@@ -139,20 +132,15 @@ func newTables() *tables {
 		}
 	}
 	for dealerTotal := range totalCount {
-		for score := range scoreCount {
-			total, stake := score%totalCount, 2
-			if score >= doubledOffset {
-				stake = 4
-			}
-			switch {
-			case score == natural:
-				result.payout[dealerTotal][score] = 3
-			case total == bust || total < dealerTotal:
-				result.payout[dealerTotal][score] = -stake
-			case total > dealerTotal:
-				result.payout[dealerTotal][score] = stake
-			}
+		payout := &result.payouts[dealerTotal]
+		for total := range totalCount {
+			outcome := cmp.Compare(total, dealerTotal)
+			payout[total] = 2 * outcome
+			payout[doubledOffset+total] = 4 * outcome
 		}
+		payout[bust] = -2
+		payout[natural] = 3
+		payout[doubledBust] = -4
 	}
 	return result
 }

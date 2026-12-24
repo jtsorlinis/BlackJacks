@@ -4,9 +4,10 @@ namespace CSharpBlackJack;
 
 internal sealed partial class Engine
 {
-  private const int Ace = 11, Ranks = 12;
+  private const int StandAll = 0, Dealer = 1, Ace = 11, Ranks = 12;
   private const int Stride = 16;
-  private const int Bust = 0, Natural = 1, TotalCount = 22, DoubledOffset = TotalCount;
+  private const int Bust = 0, Natural = 1, DoubledBust = 2;
+  private const int TotalCount = 22, DoubledOffset = TotalCount;
   private const int ScoreCount = 2 * TotalCount, Split = ScoreCount;
   private const int HitBase = Split + 1;
   private const int DoubleDownBase = HitBase + 2 * TotalCount;
@@ -47,7 +48,8 @@ internal sealed partial class Engine
     {
       if (total > 21) return Bust;
       int handIndex = total + (isSoft ? TotalCount : 0);
-      if (upcard == 0) return total >= 17 ? total : HitBase + handIndex;
+      if (upcard == StandAll) return total;
+      if (upcard == Dealer) return total >= 17 ? total : HitBase + handIndex;
       if (total == 21) return isOpening ? Natural : 21;
       char action = pair is not (0 or 5 or 10) ? pairs[pair * Ranks + upcard]
           : (isSoft ? soft : hard)[total * Ranks + upcard];
@@ -61,9 +63,8 @@ internal sealed partial class Engine
       };
     }
 
-    for (int upcard = 0; upcard <= Ace; upcard++)
+    for (int upcard = 0; upcard < Ranks; upcard++)
     {
-      if (upcard == 1) continue;
       var strategy = strategies[upcard] = new Strategy();
       for (int first = 2; first <= Ace; first++)
       for (int second = 2; second <= Ace; second++)
@@ -74,29 +75,28 @@ internal sealed partial class Engine
         if (state == Split && first != Ace)
           strategy.WithoutSplit[first] = Decide(upcard, total, isSoft, true);
       }
-      for (int state = 0; state < StateCount; state++)
+      for (int state = HitBase; state < StateCount; state++)
       for (int card = 2; card <= Ace; card++)
       {
-        int index = state * Stride + card;
-        if (state < HitBase)
-        {
-          strategy.Draw[index] = new Step(state, 0);
-          continue;
-        }
         int handIndex = (state - HitBase) % (2 * TotalCount);
         var (total, isSoft) = AddCard(handIndex % TotalCount, handIndex >= TotalCount, card);
-        int next = state >= DoubleDownBase ? DoubledOffset + (total > 21 ? Bust : total)
+        int next = state >= DoubleDownBase ? (total > 21 ? DoubledBust : DoubledOffset + total)
             : Decide(upcard, total, isSoft, false);
-        strategy.Draw[index] = new Step(next, HiLo[card]);
+        strategy.Draw[state * Stride + card] = new Step(next, HiLo[card]);
       }
     }
 
     for (int dealerTotal = 0; dealerTotal < TotalCount; dealerTotal++)
-    for (int score = 0; score < ScoreCount; score++)
     {
-      int total = score % TotalCount, stake = score >= DoubledOffset ? 4 : 2;
-      payouts[dealerTotal * ScoreCount + score] = score == Natural ? 3
-          : total == Bust ? -stake : Math.Sign(total - dealerTotal) * stake;
+      var payout = payouts.AsSpan(dealerTotal * ScoreCount, ScoreCount);
+      for (int total = 0; total < TotalCount; total++)
+      {
+        payout[total] = 2 * Math.Sign(total - dealerTotal);
+        payout[DoubledOffset + total] = 4 * Math.Sign(total - dealerTotal);
+      }
+      payout[Bust] = -2;
+      payout[Natural] = 3;
+      payout[DoubledBust] = -4;
     }
   }
 }

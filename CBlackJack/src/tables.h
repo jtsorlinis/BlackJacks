@@ -9,11 +9,12 @@ typedef struct {
   char *hard, *soft, *pairs;
 } Charts;
 
-enum { ACE = 11, RANKS = 12 };
+enum { STAND_ALL = 0, DEALER = 1, ACE = 11, RANKS = 12 };
 
 enum {
   BUST = 0,
   NATURAL = 1,
+  DOUBLED_BUST = 2,
   TOTAL_COUNT = 22,
   DOUBLED_OFFSET = TOTAL_COUNT,
   SCORE_COUNT = 2 * TOTAL_COUNT,
@@ -36,7 +37,7 @@ typedef struct {
   uint8_t without_split[RANKS];
 } Strategy;
 
-static Strategy by_upcard[RANKS], dealer;
+static Strategy strategies[RANKS];
 static int8_t payouts[TOTAL_COUNT][SCORE_COUNT];
 
 static int hi_lo(int card) {
@@ -58,7 +59,8 @@ static int decide(Charts charts, int upcard, int total, bool is_soft,
                   bool is_opening, int pair) {
   if (total > 21) return BUST;
   int hand_index = TOTAL_COUNT * is_soft + total;
-  if (upcard == 0) return total >= 17 ? total : HIT_BASE + hand_index;
+  if (upcard == STAND_ALL) return total;
+  if (upcard == DEALER) return total >= 17 ? total : HIT_BASE + hand_index;
   if (total == 21) return is_opening ? NATURAL : 21;
   const char *chart = is_soft ? charts.soft : charts.hard;
   char action = pair && pair != 5 && pair != 10
@@ -83,17 +85,13 @@ static void make_strategy(Strategy *strategy, Charts charts, int upcard) {
         strategy->without_split[first] = decide(charts, upcard, total, is_soft, true, 0);
     }
   }
-  for (int state = 0; state < STATE_COUNT; state++) {
+  for (int state = HIT_BASE; state < STATE_COUNT; state++) {
     for (int card = 2; card <= ACE; card++) {
-      if (state < HIT_BASE) {
-        strategy->draw[state][card] = (Step){state, 0};
-        continue;
-      }
       int hand_index = (state - HIT_BASE) % (2 * TOTAL_COUNT);
       bool is_soft = hand_index >= TOTAL_COUNT;
       int total = add_card(hand_index % TOTAL_COUNT, &is_soft, card);
       int next = state >= DOUBLE_DOWN_BASE
-          ? DOUBLED_OFFSET + (total > 21 ? BUST : total)
+          ? (total > 21 ? DOUBLED_BUST : DOUBLED_OFFSET + total)
           : decide(charts, upcard, total, is_soft, false, 0);
       strategy->draw[state][card] = (Step){next, hi_lo(card)};
     }
@@ -106,20 +104,21 @@ static void init_tables(void) {
     array_to_map(strat_soft, 10),
     array_to_map(strat_split, 9)
   };
-  for (int upcard = 2; upcard <= ACE; upcard++)
-    make_strategy(&by_upcard[upcard], charts, upcard);
-  make_strategy(&dealer, charts, 0);
+  for (int upcard = 0; upcard < RANKS; upcard++)
+    make_strategy(&strategies[upcard], charts, upcard);
   free(charts.hard);
   free(charts.soft);
   free(charts.pairs);
 
-  for (int dealer_total = 0; dealer_total <= 21; dealer_total++) {
-    for (int score = 0; score < SCORE_COUNT; score++) {
-      int total = score % TOTAL_COUNT;
-      int stake = score >= DOUBLED_OFFSET ? 4 : 2;
+  for (int dealer_total = 0; dealer_total < TOTAL_COUNT; dealer_total++) {
+    int8_t *payout = payouts[dealer_total];
+    for (int total = 0; total < TOTAL_COUNT; total++) {
       int outcome = (total > dealer_total) - (total < dealer_total);
-      if (total == BUST) outcome = -1;
-      payouts[dealer_total][score] = score == NATURAL ? 3 : stake * outcome;
+      payout[total] = 2 * outcome;
+      payout[DOUBLED_OFFSET + total] = 4 * outcome;
     }
+    payout[BUST] = -2;
+    payout[NATURAL] = 3;
+    payout[DOUBLED_BUST] = -4;
   }
 }

@@ -15,19 +15,22 @@ pub enum Rank {
     Ace,
 }
 
+pub const STAND_ALL: usize = 0;
+pub const DEALER: usize = 1;
 pub const ACE: usize = Rank::Ace as usize;
-const RANKS: usize = ACE + 1;
+pub const RANKS: usize = ACE + 1;
 pub const HI_LO: [i8; RANKS] = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
-pub const BUST: usize = 0;
-pub const NATURAL: usize = 1;
+pub const BUST: u8 = 0;
+const NATURAL: u8 = 1;
+pub const DOUBLED_BUST: u8 = 2;
 const TOTAL_COUNT: usize = 22;
-pub const DOUBLED_OFFSET: usize = TOTAL_COUNT;
+const DOUBLED_OFFSET: usize = TOTAL_COUNT;
 const SCORE_COUNT: usize = 2 * TOTAL_COUNT;
-pub const SPLIT: usize = SCORE_COUNT;
-pub const HIT_BASE: usize = SPLIT + 1;
-const DOUBLE_DOWN_BASE: usize = HIT_BASE + 2 * TOTAL_COUNT;
-const STATE_COUNT: usize = DOUBLE_DOWN_BASE + 2 * TOTAL_COUNT;
+pub const SPLIT: u8 = SCORE_COUNT as u8;
+pub const HIT_BASE: u8 = SPLIT + 1;
+const DOUBLE_DOWN_BASE: u8 = HIT_BASE + 2 * TOTAL_COUNT as u8;
+const STATE_COUNT: u8 = DOUBLE_DOWN_BASE + 2 * TOTAL_COUNT as u8;
 
 #[derive(Clone, Copy, Default)]
 pub struct Step {
@@ -42,7 +45,7 @@ const DRAW_ROWS: usize = u8::MAX as usize + 1;
 pub struct Strategy {
     pub opening: [Row; RANKS],
     pub draw: [Row; DRAW_ROWS],
-    pub without_split: [usize; RANKS],
+    pub without_split: [u8; RANKS],
 }
 
 fn add_card(mut total: usize, mut soft: bool, mut card: usize) -> (usize, bool) {
@@ -58,20 +61,20 @@ fn add_card(mut total: usize, mut soft: bool, mut card: usize) -> (usize, bool) 
     }
 }
 
-fn decide(upcard: usize, total: usize, soft: bool, is_opening: bool, pair: usize) -> usize {
+fn decide(upcard: usize, total: usize, soft: bool, is_opening: bool, pair: usize) -> u8 {
     if total > 21 {
         return BUST;
     }
-    let hand_index = total + TOTAL_COUNT * usize::from(soft);
-    if upcard == 0 {
-        return if total >= 17 {
-            total
-        } else {
-            HIT_BASE + hand_index
-        };
+    let hand_index = (total + TOTAL_COUNT * usize::from(soft)) as u8;
+    let total_score = total as u8;
+    if upcard == STAND_ALL || upcard == DEALER && total >= 17 {
+        return total_score;
+    }
+    if upcard == DEALER {
+        return HIT_BASE + hand_index;
     }
     if total == 21 {
-        return if is_opening { NATURAL } else { 21 };
+        return if is_opening { NATURAL } else { total_score };
     }
     let action = match pair {
         0 | 5 | 10 => {
@@ -85,9 +88,9 @@ fn decide(upcard: usize, total: usize, soft: bool, is_opening: bool, pair: usize
     };
     match action {
         'P' => SPLIT,
-        'S' => total,
+        'S' => total_score,
         'D' if is_opening => DOUBLE_DOWN_BASE + hand_index,
-        'D' if soft && total == 18 => 18,
+        'D' if soft && total == 18 => total_score,
         _ => HIT_BASE + hand_index,
     }
 }
@@ -110,7 +113,7 @@ impl Strategy {
                     if first == second { first } else { 0 },
                 );
                 strategy.opening[first][second] = Step {
-                    state: state as u8,
+                    state,
                     count_delta: HI_LO[first] + HI_LO[second],
                 };
                 if state == SPLIT && first != ACE {
@@ -118,25 +121,20 @@ impl Strategy {
                 }
             }
         }
-        for (state, row) in strategy.draw[..STATE_COUNT].iter_mut().enumerate() {
+        for state in HIT_BASE..STATE_COUNT {
+            let hand_index = usize::from(state - HIT_BASE) % (2 * TOTAL_COUNT);
             for card in 2..=ACE {
-                if state < HIT_BASE {
-                    row[card] = Step {
-                        state: state as u8,
-                        count_delta: 0,
-                    };
-                    continue;
-                }
-                let hand_index = (state - HIT_BASE) % (2 * TOTAL_COUNT);
                 let (total, soft) =
                     add_card(hand_index % TOTAL_COUNT, hand_index >= TOTAL_COUNT, card);
-                let next = if state >= DOUBLE_DOWN_BASE {
-                    DOUBLED_OFFSET + if total > 21 { BUST } else { total }
-                } else {
+                let next = if state < DOUBLE_DOWN_BASE {
                     decide(upcard, total, soft, false, 0)
+                } else if total > 21 {
+                    DOUBLED_BUST
+                } else {
+                    (DOUBLED_OFFSET + total) as u8
                 };
-                row[card] = Step {
-                    state: next as u8,
+                strategy.draw[state as usize][card] = Step {
+                    state: next,
                     count_delta: HI_LO[card],
                 };
             }
@@ -145,29 +143,29 @@ impl Strategy {
     }
 }
 
+pub type Payouts = [[i8; SCORE_COUNT]; TOTAL_COUNT];
+
 pub struct Tables {
-    pub by_upcard: [Strategy; RANKS],
-    pub payout: [[i64; SCORE_COUNT]; TOTAL_COUNT],
+    pub strategies: [Strategy; RANKS],
+    pub payouts: Payouts,
 }
 
 impl Tables {
     pub fn new() -> Self {
-        let by_upcard = std::array::from_fn(Strategy::new);
-        let payout = std::array::from_fn(|dealer| {
-            std::array::from_fn(|score| {
-                let total = score % TOTAL_COUNT;
-                let stake = if score >= DOUBLED_OFFSET { 4 } else { 2 };
-                if score == NATURAL {
-                    3
-                } else if total == BUST || total < dealer {
-                    -stake
-                } else if total > dealer {
-                    stake
-                } else {
-                    0
-                }
-            })
-        });
-        Self { by_upcard, payout }
+        let mut payouts = [[0; SCORE_COUNT]; TOTAL_COUNT];
+        for (dealer_total, payout) in payouts.iter_mut().enumerate() {
+            for total in 0..TOTAL_COUNT {
+                let outcome = total.cmp(&dealer_total) as i8;
+                payout[total] = 2 * outcome;
+                payout[DOUBLED_OFFSET + total] = 4 * outcome;
+            }
+            payout[BUST as usize] = -2;
+            payout[NATURAL as usize] = 3;
+            payout[DOUBLED_BUST as usize] = -4;
+        }
+        Self {
+            strategies: std::array::from_fn(Strategy::new),
+            payouts,
+        }
     }
 }

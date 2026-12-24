@@ -6,16 +6,30 @@ import (
 )
 
 const (
-	players  = 5
-	maxHands = 4
-	bet      = 10
-	cards    = 8 * 52
-	cutCards = 52
+	players          = 5
+	maxHands         = 4
+	bet              = 10
+	cards            = 8 * 52
+	cutCards         = 52
+	cardsDealt       = 2 * (players + 1)
+	maxRoundsPerShoe = (cards-cutCards)/cardsDealt + 1
+	gameCount        = 64
+	seedStep         = 0x9e3779b9
 )
 
-type shoe struct {
-	cards              [cards + 1]byte
+type extra struct {
+	seat, score byte
+}
+
+type game struct {
+	cards              [cards]byte
 	used, runningCount int
+	halfBet, deal      int
+	strategy           *strategy
+	hands              [players + 1]byte
+	extras             [players * (maxHands - 1)]extra
+	extraCount         int
+	earnings           [players]int64
 }
 
 func splitmix32(x uint32) uint32 {
@@ -24,52 +38,38 @@ func splitmix32(x uint32) uint32 {
 	return x ^ x>>15
 }
 
-func (s *shoe) shuffle(seed *uint32) {
-	x := *seed
+func (g *game) shuffle(seed uint32) {
 	for i := 0; i < cards-1; i++ {
-		x += 0x9e3779b9
-		index := uint64(splitmix32(x)) * uint64(cards-i) >> 32
+		seed += seedStep
+		index := uint64(splitmix32(seed)) * uint64(cards-i) >> 32
 		j := cards - 1 - int(index)
-		s.cards[i], s.cards[j] = s.cards[j], s.cards[i]
+		g.cards[i], g.cards[j] = g.cards[j], g.cards[i]
 	}
-	*seed = x
 }
 
-func (s *shoe) takeCard() byte {
-	if s.used >= cards {
+func (g *game) takeCard() byte {
+	if g.used >= cards {
 		panic("shoe exhausted")
 	}
-	card := s.cards[s.used]
-	s.used++
+	card := g.cards[g.used]
+	g.used++
 	return card
 }
 
-func (s *shoe) finishHand(strategy *strategy, state byte) byte {
-	for state >= hitBase {
-		next := strategy.draw[state][s.takeCard()]
-		s.runningCount += int(next.countDelta)
-		state = next.state
-	}
-	return state
+func (g *game) drawCard(state byte) byte {
+	next := g.strategy.draw[state][g.takeCard()]
+	g.runningCount += int(next.countDelta)
+	return next.state
 }
 
-type extra struct {
-	seat  int
-	score byte
-}
-
-type extraHands struct {
-	hands [players * (maxHands - 1)]extra
-	count int
-}
-
-func (s *shoe) splitHand(strategy *strategy, rank byte, seat int, extras *extraHands) byte {
+func (g *game) splitHand(seat int) byte {
 	var first byte
+	rank := g.cards[g.deal+seat]
 	totalHands, finished := 2, 0
 	for finished < totalHands {
-		card := s.takeCard()
-		s.runningCount += int(hiLo[card])
-		state := strategy.opening[rank][card].state
+		card := g.takeCard()
+		g.runningCount += int(hiLo[card])
+		state := g.strategy.opening[rank][card].state
 		if rank == ace {
 			state = ace + card
 			if card == ace {
@@ -80,104 +80,158 @@ func (s *shoe) splitHand(strategy *strategy, rank byte, seat int, extras *extraH
 				totalHands++
 				continue
 			}
-			state = strategy.withoutSplit[rank]
+			state = g.strategy.withoutSplit[rank]
 		}
-		score := s.finishHand(strategy, state)
+		for state >= hitBase {
+			state = g.drawCard(state)
+		}
 		if finished == 0 {
-			first = score
+			first = state
 		} else {
-			extras.hands[extras.count] = extra{seat, score}
-			extras.count++
+			g.extras[g.extraCount] = extra{byte(seat), state}
+			g.extraCount++
 		}
 		finished++
 	}
 	return first
 }
 
-func needsDealer(score byte) bool {
-	return score > natural && score != doubledOffset
+func (g *game) dealRound(strategies *[ranks]strategy) {
+	g.halfBet = bet / 2 * max(1, g.runningCount*52/(cards-g.used)-1)
+	g.deal = g.used
+	g.extraCount = 0
+	deal := g.cards[g.used : g.used+cardsDealt]
+	g.used += cardsDealt
+	upcard := deal[players]
+	opening := strategies[dealer].opening[upcard][deal[cardsDealt-1]]
+	g.hands[players] = opening.state
+	count := g.runningCount + int(opening.countDelta)
+	if opening.state == 21 {
+		upcard = standAll
+	}
+	g.strategy = &strategies[upcard]
+	for seat := range players {
+		opening := g.strategy.opening[deal[seat]][deal[seat+players+1]]
+		g.hands[seat] = opening.state
+		count += int(opening.countDelta)
+	}
+	g.runningCount = count
 }
 
-func (s *shoe) playRound(lookup *tables, earnings *[players]int64) {
-	halfBet := bet / 2 * max(1, s.runningCount*52/(cards-s.used)-1)
-	deal := s.cards[s.used : s.used+2*(players+1)]
-	s.used += len(deal)
-	upcard := deal[players]
-	strategy := &lookup.byUpcard[upcard]
-	dealerOpening := lookup.dealer.opening[upcard][deal[len(deal)-1]]
-	s.runningCount += int(dealerOpening.countDelta)
-	if dealerOpening.state == 21 {
-		for i := range players {
-			opening := strategy.opening[deal[i]][deal[i+players+1]]
-			s.runningCount += int(opening.countDelta)
-			if opening.state != natural {
-				earnings[i] -= int64(2 * halfBet)
-			}
+func finishHands(active []*game, seat int) {
+	var drawing [gameCount]*game
+	unfinished := 0
+	for _, g := range active {
+		drawing[unfinished] = g
+		if g.hands[seat] >= split {
+			unfinished++
 		}
-		return
 	}
-	var scores [players]byte
-	var extras extraHands
-	dealerNeeded := false
-	for i := range players {
-		first, second := deal[i], deal[i+players+1]
-		opening := strategy.opening[first][second]
-		next := strategy.draw[opening.state][s.cards[s.used]]
-		s.used += lookup.firstDraw[opening.state]
-		if s.used > cards {
-			panic("shoe exhausted")
-		}
-		s.runningCount += int(opening.countDelta + next.countDelta)
-		state := next.state
-		if state >= split {
+	for unfinished > 0 {
+		drawn := drawing[:unfinished]
+		unfinished = 0
+		for _, g := range drawn {
+			state := g.hands[seat]
 			if state == split {
-				state = s.splitHand(strategy, first, i, &extras)
+				state = g.splitHand(seat)
 			} else {
-				state = s.finishHand(strategy, state)
+				state = g.drawCard(state)
+			}
+			g.hands[seat] = state
+			drawing[unfinished] = g
+			if state >= hitBase {
+				unfinished++
 			}
 		}
-		scores[i] = state
-		dealerNeeded = dealerNeeded || needsDealer(state)
 	}
-	for _, hand := range extras.hands[:extras.count] {
-		dealerNeeded = dealerNeeded || needsDealer(hand.score)
+}
+
+func (g *game) startDealer(strategies *[ranks]strategy) {
+	needed := false
+	for _, score := range g.hands[:players] {
+		needed = needed || score > doubledBust
 	}
-	dealerTotal := byte(bust)
-	if dealerNeeded {
-		dealerTotal = s.finishHand(&lookup.dealer, dealerOpening.state)
+	for _, hand := range g.extras[:g.extraCount] {
+		needed = needed || hand.score > doubledBust
 	}
-	payoutRow := &lookup.payout[dealerTotal]
-	for i, score := range scores {
-		earnings[i] += int64(payoutRow[score] * halfBet)
+	if !needed {
+		g.hands[players] = bust
 	}
-	for _, hand := range extras.hands[:extras.count] {
-		earnings[hand.seat] += int64(payoutRow[hand.score] * halfBet)
+	g.strategy = &strategies[dealer]
+}
+
+func (g *game) settle(payouts *[totalCount][scoreCount]int) {
+	payout := &payouts[g.hands[players]]
+	for seat, score := range g.hands[:players] {
+		g.earnings[seat] += int64(payout[score] * g.halfBet)
 	}
+	for _, hand := range g.extras[:g.extraCount] {
+		g.earnings[hand.seat] += int64(payout[hand.score] * g.halfBet)
+	}
+}
+
+func playShoes(tables *tables, active []*game, maxRounds int) int {
+	played := 0
+	for len(active) > 0 && played < maxRounds {
+		played += len(active)
+		for _, g := range active {
+			g.dealRound(&tables.strategies)
+		}
+		for seat := range players {
+			finishHands(active, seat)
+		}
+		for _, g := range active {
+			g.startDealer(&tables.strategies)
+		}
+		finishHands(active, players)
+		open := active[:0]
+		for _, g := range active {
+			g.settle(&tables.payouts)
+			if cards-g.used >= cutCards {
+				open = append(open, g)
+			}
+		}
+		active = open
+	}
+	return played
 }
 
 func simulate(rounds int, seed uint32) (earnings [players]int64) {
-	lookup := newTables()
-	var original shoe
-	ranks := [13]byte{11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10}
+	tables := newTables()
+	var original [cards]byte
+	values := [13]byte{11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10}
 	for i := range cards {
-		original.cards[cards-1-i] = ranks[i%13]
+		original[cards-1-i] = values[i%13]
 	}
-	original.cards[cards] = 10
+	games := new([gameCount]game)
 	interval := 0
 	if rounds > 1000 {
 		interval = rounds / 100
 	}
 	played, nextProgress := 0, interval
 	for played < rounds {
-		s := original
-		s.shuffle(&seed)
-		for played < rounds && cards-s.used >= cutCards {
-			played++
-			if played == nextProgress {
-				fmt.Fprintf(os.Stderr, "\tProgress: %d%%\r", int64(played)*100/int64(rounds))
-				nextProgress += interval
-			}
-			s.playRound(lookup, &earnings)
+		count := gameCount
+		if rounds-played < gameCount*maxRoundsPerShoe {
+			count = 1
+		}
+		active := make([]*game, count)
+		for i := range active {
+			g := &games[i]
+			g.cards = original
+			g.shuffle(seed)
+			seed += (cards - 1) * seedStep & 0xffffffff
+			g.used, g.runningCount = 0, 0
+			active[i] = g
+		}
+		played += playShoes(tables, active, rounds-played)
+		for interval > 0 && nextProgress <= played {
+			fmt.Fprintf(os.Stderr, "\tProgress: %d%%\r", int64(nextProgress)*100/int64(rounds))
+			nextProgress += interval
+		}
+	}
+	for i := range games {
+		for seat, amount := range games[i].earnings {
+			earnings[seat] += amount
 		}
 	}
 	return

@@ -1,9 +1,9 @@
 from strategies import STRAT_HARD, STRAT_SOFT, STRAT_SPLIT, array_to_dict
 
-ACE, RANKS, STRIDE = 11, 12, 16
+STAND_ALL, DEALER, ACE, RANKS, STRIDE = 0, 1, 11, 12, 16
 HI_LO = (0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1)
 
-BUST, NATURAL, TOTAL_COUNT = 0, 1, 22
+BUST, NATURAL, DOUBLED_BUST, TOTAL_COUNT = 0, 1, 2, 22
 DOUBLED_OFFSET, SCORE_COUNT = TOTAL_COUNT, 2 * TOTAL_COUNT
 SPLIT = SCORE_COUNT
 HIT_BASE = SPLIT + 1
@@ -23,7 +23,9 @@ def decide(charts, upcard, total, soft, is_opening, pair=0):
     if total > 21:
         return BUST
     hand_index = TOTAL_COUNT * soft + total
-    if upcard == 0:
+    if upcard == STAND_ALL:
+        return total
+    if upcard == DEALER:
         return total if total >= 17 else HIT_BASE + hand_index
     if total == 21:
         return NATURAL if is_opening else 21
@@ -46,15 +48,13 @@ def decide(charts, upcard, total, soft, is_opening, pair=0):
 
 def make_strategy(charts, upcard):
     draw = [[None] * STRIDE for _ in range(STATE_COUNT)]
-    for state, row in enumerate(draw):
+    for state in range(HIT_BASE, STATE_COUNT):
+        row = draw[state]
         for card in range(2, ACE + 1):
-            if state < HIT_BASE:
-                row[card] = state, 0
-                continue
             hand_index = (state - HIT_BASE) % (2 * TOTAL_COUNT)
             total, soft = add_card(hand_index % TOTAL_COUNT, hand_index >= TOTAL_COUNT, card)
             if state >= DOUBLE_DOWN_BASE:
-                score = DOUBLED_OFFSET + (BUST if total > 21 else total)
+                score = DOUBLED_BUST if total > 21 else DOUBLED_OFFSET + total
             else:
                 score = decide(charts, upcard, total, soft, False)
             row[card] = score, HI_LO[card]
@@ -66,8 +66,7 @@ def make_strategy(charts, upcard):
             total, soft = add_card(first, first == ACE, second)
             state = decide(charts, upcard, total, soft, True, first if first == second else 0)
             count_delta = HI_LO[first] + HI_LO[second]
-            cards_drawn = int(state >= HIT_BASE)
-            opening[first][second] = state, count_delta, draw[state], cards_drawn
+            opening[first][second] = state, count_delta
             if state == SPLIT and first != ACE:
                 without_split[first] = decide(charts, upcard, total, soft, True)
     return opening, draw, without_split
@@ -76,6 +75,8 @@ def make_strategy(charts, upcard):
 def payout(dealer, score):
     if score == NATURAL:
         return 3
+    if score == DOUBLED_BUST:
+        return -4
     total = score % TOTAL_COUNT
     stake = 4 if score >= DOUBLED_OFFSET else 2
     if total == BUST or total < dealer:

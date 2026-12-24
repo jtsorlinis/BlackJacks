@@ -1,25 +1,54 @@
 import sys
 
 from tables import (
-    ACE, BUST, DOUBLED_OFFSET, HI_LO, HIT_BASE, NATURAL, SPLIT, build_tables,
+    ACE, BUST, DEALER, DOUBLED_BUST, HI_LO, HIT_BASE, SPLIT, STAND_ALL, build_tables,
 )
 
 PLAYERS, MAX_HANDS, BET = 5, 4, 10
 CARDS, CUT_CARDS = 8 * 52, 52
+SWAPS, SEED_STEP, MASK = CARDS - 1, 0x9e3779b9, 0xffffffff
 ORIGINAL = [ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10] * (CARDS // 13)
 
 
-def shuffle(cards, seed):
-    cards[:] = ORIGINAL
-    for i in range(CARDS - 1, 0, -1):
-        seed = (seed + 0x9e3779b9) & 0xffffffff
-        t = ((seed ^ (seed >> 16)) * 0x21f0aaad) & 0xffffffff
-        t = ((t ^ (t >> 15)) * 0x735a2d97) & 0xffffffff
-        j = ((t ^ (t >> 15)) * (i + 1)) >> 32
+def random_numbers(seed):
+    numbers = [0] * SWAPS
+    for i in range(SWAPS):
+        seed = (seed + SEED_STEP) & MASK
+        t = ((seed ^ (seed >> 16)) * 0x21f0aaad) & MASK
+        t = ((t ^ (t >> 15)) * 0x735a2d97) & MASK
+        numbers[i] = t ^ (t >> 15)
+    return numbers
+
+
+def pack(numbers):
+    return sum(number << 64 * i for i, number in enumerate(numbers))
+
+
+ONES, MASKS = pack([1] * SWAPS), pack([MASK] * SWAPS)
+STEPS = pack([(i + 1) * SEED_STEP & MASK for i in range(SWAPS)])
+
+
+def packed_random_numbers(seed):
+    t = (seed * ONES + STEPS) & MASKS
+    t = ((t ^ ((t >> 16) & MASKS)) * 0x21f0aaad) & MASKS
+    t = ((t ^ ((t >> 15) & MASKS)) * 0x735a2d97) & MASKS
+    t ^= (t >> 15) & MASKS
+    return memoryview(t.to_bytes(8 * SWAPS, "little")).cast("Q")
+
+
+if sys.implementation.name == "cpython":
+    random_numbers = packed_random_numbers
+
+
+def shuffle(seed):
+    cards = ORIGINAL[:]
+    i = CARDS - 1
+    for random in random_numbers(seed):
+        j = (random * (i + 1)) >> 32
         cards[i], cards[j] = cards[j], cards[i]
+        i -= 1
     cards.reverse()
-    cards.append(10)
-    return seed
+    return cards
 
 
 def split_hand(strategy, rank, seat, cards, used, running_count, extras):
@@ -49,23 +78,19 @@ def split_hand(strategy, rank, seat, cards, used, running_count, extras):
     return first, used, running_count
 
 
-def needs_dealer(score):
-    return score > NATURAL and score != DOUBLED_OFFSET
-
-
 def simulate(rounds, seed):
     strategies, payouts = build_tables()
+    dealer_opening, dealer_draw, _ = strategies[DEALER]
     earnings = [0] * PLAYERS
     scores = [0] * PLAYERS
     extras = []
     seats = range(PLAYERS)
-    dealer_opening, dealer_draw, _ = strategies[0]
-    cards = []
 
     interval = rounds // 100 if rounds > 1000 else 0
     played, next_progress = 0, interval
     while played < rounds:
-        seed = shuffle(cards, seed)
+        cards = shuffle(seed)
+        seed = (seed + SWAPS * SEED_STEP) & MASK
         used = running_count = 0
         while played < rounds and CARDS - used >= CUT_CARDS:
             played += 1
@@ -77,54 +102,45 @@ def simulate(rounds, seed):
                 next_progress += interval
             true_count = int(running_count * 52 / (CARDS - used))
             half_bet = BET // 2 * max(1, true_count - 1)
-            start = used
-            second_deal = start + PLAYERS + 1
+            first_deal = used
+            second_deal = first_deal + PLAYERS + 1
             used = second_deal + PLAYERS + 1
-            upcard = cards[start + PLAYERS]
-            strategy = strategies[upcard]
-            opening, draw, _ = strategy
-            dealer, count_delta, _, _ = dealer_opening[upcard][cards[used - 1]]
-            running_count += count_delta
-            if dealer == 21:
-                for i in seats:
-                    state, count_delta, _, _ = opening[cards[start + i]][cards[second_deal + i]]
-                    running_count += count_delta
-                    if state != NATURAL:
-                        earnings[i] -= 2 * half_bet
-                continue
 
-            dealer_needed = False
+            upcard = cards[first_deal + PLAYERS]
+            dealer, count_delta = dealer_opening[upcard][cards[second_deal + PLAYERS]]
+            running_count += count_delta
+            strategy = strategies[STAND_ALL if dealer == 21 else upcard]
+            opening, draw, _ = strategy
             extras.clear()
-            for i in seats:
-                rank = cards[start + i]
-                second = cards[second_deal + i]
-                _, count_delta, first_draw, cards_drawn = opening[rank][second]
-                state, draw_delta = first_draw[cards[used]]
-                used += cards_drawn
-                running_count += count_delta + draw_delta
+            for seat in seats:
+                rank = cards[first_deal + seat]
+                state, count_delta = opening[rank][cards[second_deal + seat]]
+                running_count += count_delta
                 if state == SPLIT:
                     state, used, running_count = split_hand(
-                        strategy, rank, i, cards, used, running_count, extras
+                        strategy, rank, seat, cards, used, running_count, extras
                     )
                 while state >= HIT_BASE:
                     state, count_delta = draw[state][cards[used]]
                     used += 1
                     running_count += count_delta
-                scores[i] = state
-                dealer_needed = dealer_needed or needs_dealer(state)
+                scores[seat] = state
+
+            needed = False
+            for score in scores:
+                needed = needed or score > DOUBLED_BUST
             for _, score in extras:
-                dealer_needed = dealer_needed or needs_dealer(score)
-            if not dealer_needed:
+                needed = needed or score > DOUBLED_BUST
+            if not needed:
                 dealer = BUST
             while dealer >= HIT_BASE:
                 dealer, count_delta = dealer_draw[dealer][cards[used]]
                 used += 1
                 running_count += count_delta
-            if used > CARDS:
-                raise RuntimeError("Shoe exhausted")
-            payout_row = payouts[dealer]
-            for i in seats:
-                earnings[i] += payout_row[scores[i]] * half_bet
+
+            payout = payouts[dealer]
+            for seat in seats:
+                earnings[seat] += payout[scores[seat]] * half_bet
             for seat, score in extras:
-                earnings[seat] += payout_row[score] * half_bet
+                earnings[seat] += payout[score] * half_bet
     return earnings

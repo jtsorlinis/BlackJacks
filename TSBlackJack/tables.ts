@@ -1,10 +1,11 @@
 import { array2dToMap, stratHard, stratSoft, stratSplit } from "./strategies.ts";
 
-export const ACE = 11, RANKS = 12;
+export const STAND_ALL = 0, DEALER = 1, ACE = 11, RANKS = 12;
 const STRIDE = 16;
 export const HI_LO = [0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1];
 
-export const BUST = 0, NATURAL = 1, TOTAL_COUNT = 22, DOUBLED_OFFSET = TOTAL_COUNT;
+export const BUST = 0, NATURAL = 1, DOUBLED_BUST = 2;
+const TOTAL_COUNT = 22, DOUBLED_OFFSET = TOTAL_COUNT;
 export const SCORE_COUNT = 2 * TOTAL_COUNT;
 export const SPLIT = SCORE_COUNT, HIT_BASE = SPLIT + 1;
 const DOUBLE_DOWN_BASE = HIT_BASE + 2 * TOTAL_COUNT;
@@ -24,7 +25,8 @@ function decide(
 ) {
   if (total > 21) return BUST;
   const handIndex = total + (isSoft ? TOTAL_COUNT : 0);
-  if (upcard === 0) return total >= 17 ? total : HIT_BASE + handIndex;
+  if (upcard === STAND_ALL) return total;
+  if (upcard === DEALER) return total >= 17 ? total : HIT_BASE + handIndex;
   if (total === 21) return isOpening ? NATURAL : 21;
   const { hard, soft, pairs } = charts;
   const action = pair && pair !== 5 && pair !== 10
@@ -66,18 +68,13 @@ export class Strategy {
         }
       }
     }
-    for (let state = 0; state < STATE_COUNT; state++) {
+    for (let state = HIT_BASE; state < STATE_COUNT; state++) {
       for (let card = 2; card <= ACE; card++) {
-        const index = state * STRIDE + card;
-        if (state < HIT_BASE) {
-          this.draws[index] = state;
-          continue;
-        }
         const handIndex = (state - HIT_BASE) % (2 * TOTAL_COUNT);
         const [total, isSoft] = addCard(handIndex % TOTAL_COUNT, handIndex >= TOTAL_COUNT, card);
-        const next = state >= DOUBLE_DOWN_BASE ? DOUBLED_OFFSET + (total > 21 ? BUST : total)
+        const next = state >= DOUBLE_DOWN_BASE ? (total > 21 ? DOUBLED_BUST : DOUBLED_OFFSET + total)
           : decide(charts, upcard, total, isSoft, false);
-        this.draws[index] = packStep(next, HI_LO[card]);
+        this.draws[state * STRIDE + card] = packStep(next, HI_LO[card]);
       }
     }
   }
@@ -98,15 +95,18 @@ export function buildTables() {
     pairs: array2dToMap(stratSplit),
   };
   const strategies = Array.from({ length: RANKS }, (_, upcard) => new Strategy(charts, upcard));
-  const payout = new Int8Array(TOTAL_COUNT * SCORE_COUNT);
+  const payouts = new Int8Array(TOTAL_COUNT * SCORE_COUNT);
   for (let dealerTotal = 0; dealerTotal < TOTAL_COUNT; dealerTotal++) {
-    for (let score = 0; score < SCORE_COUNT; score++) {
-      const total = score % TOTAL_COUNT, stake = score >= DOUBLED_OFFSET ? 4 : 2;
-      payout[dealerTotal * SCORE_COUNT + score] = score === NATURAL ? 3
-        : total === BUST ? -stake : Math.sign(total - dealerTotal) * stake;
+    const payout = payouts.subarray(dealerTotal * SCORE_COUNT);
+    for (let total = 0; total < TOTAL_COUNT; total++) {
+      payout[total] = 2 * Math.sign(total - dealerTotal);
+      payout[DOUBLED_OFFSET + total] = 4 * Math.sign(total - dealerTotal);
     }
+    payout[BUST] = -2;
+    payout[NATURAL] = 3;
+    payout[DOUBLED_BUST] = -4;
   }
-  return { strategies, payout };
+  return { strategies, payouts };
 }
 
 export type Tables = ReturnType<typeof buildTables>;
