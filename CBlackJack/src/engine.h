@@ -5,26 +5,16 @@
 #include "tables.h"
 
 enum { PLAYERS = 5, MAX_HANDS = 4, CARDS = 8 * 52, CUT_CARDS = 52, BET = 10 };
-#define RNG_STEP UINT64_C(0xa0761d6478bd642f)
 
-static inline __uint128_t sample(uint64_t *seed, unsigned n) {
-  uint64_t x = (*seed += RNG_STEP);
-  __uint128_t product = (__uint128_t)x * (x ^ UINT64_C(0xe7037ed1a0b428db));
-  uint64_t random = (product >> 64) ^ (uint64_t)product;
-  return (__uint128_t)random * n;
+static inline uint32_t splitmix32(uint32_t *seed) {
+  uint32_t t = (*seed += 0x9e3779b9);
+  t = (t ^ (t >> 16)) * 0x21f0aaad;
+  t = (t ^ (t >> 15)) * 0x735a2d97;
+  return t ^ (t >> 15);
 }
 
-__attribute__((cold, noinline))
-static unsigned retry(uint64_t *seed, uint64_t n, __uint128_t scaled) {
-  uint64_t threshold = -n % n;
-  while ((uint64_t)scaled < threshold) scaled = sample(seed, n);
-  return scaled >> 64;
-}
-
-static inline unsigned index_below(uint64_t *seed, unsigned n) {
-  __uint128_t scaled = sample(seed, n);
-  if ((uint64_t)scaled < n) return retry(seed, n, scaled);
-  return scaled >> 64;
+static inline unsigned index_below(uint32_t *seed, unsigned n) {
+  return ((uint64_t)splitmix32(seed) * n) >> 32;
 }
 
 typedef struct {
@@ -32,8 +22,8 @@ typedef struct {
   int used, running_count;
 } Shoe;
 
-static void shuffle(Shoe *shoe, uint64_t *seed) {
-  enum { BATCH = 5 };
+static void shuffle(Shoe *shoe, uint32_t *seed) {
+  enum { BATCH = 32 };
   for (int i = 0; i < CARDS - 1; i += BATCH) {
     int remaining = CARDS - 1 - i;
     int n = remaining < BATCH ? remaining : BATCH;
@@ -156,7 +146,7 @@ static inline void play_round(Shoe *restrict shoe, int64_t *restrict earnings) {
     earnings[extras[i].seat] += payout_row[extras[i].score] * half_bet;
 }
 
-static void simulate(int rounds, uint64_t seed, int64_t earnings[PLAYERS]) {
+static void simulate(int rounds, uint32_t seed, int64_t earnings[PLAYERS]) {
   init_tables();
   Shoe original = {0};
   const uint8_t values[] = {ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10};

@@ -14,7 +14,6 @@ constexpr int BET = 10;
 using Earnings = std::array<int64_t, PLAYERS>;
 
 constexpr int CUT_CARDS = 52;
-constexpr uint64_t RNG_STEP = 0xa0761d6478bd642fULL;
 
 struct Shoe {
   std::array<uint8_t, CARDS + 1> cards;
@@ -22,28 +21,19 @@ struct Shoe {
   int running_count = 0;
 };
 
-static inline __uint128_t sample(uint64_t& seed, unsigned n) {
-  uint64_t x = (seed += RNG_STEP);
-  __uint128_t product = (__uint128_t)x * (x ^ UINT64_C(0xe7037ed1a0b428db));
-  uint64_t random = (product >> 64) ^ (uint64_t)product;
-  return (__uint128_t)random * n;
+static inline uint32_t splitmix32(uint32_t& seed) {
+  uint32_t t = (seed += 0x9e3779b9);
+  t = (t ^ (t >> 16)) * 0x21f0aaad;
+  t = (t ^ (t >> 15)) * 0x735a2d97;
+  return t ^ (t >> 15);
 }
 
-__attribute__((cold, noinline))
-static unsigned retry(uint64_t& seed, uint64_t n, __uint128_t scaled) {
-  uint64_t threshold = -n % n;
-  while ((uint64_t)scaled < threshold) scaled = sample(seed, n);
-  return scaled >> 64;
+static inline unsigned index_below(uint32_t& seed, unsigned n) {
+  return (uint64_t(splitmix32(seed)) * n) >> 32;
 }
 
-static inline unsigned index_below(uint64_t& seed, unsigned n) {
-  __uint128_t scaled = sample(seed, n);
-  if ((uint64_t)scaled < n) return retry(seed, n, scaled);
-  return scaled >> 64;
-}
-
-void shuffle(Shoe& shoe, uint64_t& seed) {
-  constexpr int batch = 5;
+void shuffle(Shoe& shoe, uint32_t& seed) {
+  constexpr int batch = 32;
   for (int i = 0; i < CARDS - 1; i += batch) {
     int n = std::min(batch, CARDS - 1 - i);
     unsigned targets[batch];
@@ -157,7 +147,7 @@ void play_round(const Tables& tables, Shoe& shoe, Earnings& earnings) {
     earnings[extras[i].seat] += payout_row[extras[i].score] * half_bet;
 }
 
-Earnings simulate(int rounds, uint64_t seed) {
+Earnings simulate(int rounds, uint32_t seed) {
   const Tables tables;
   Shoe original;
   const uint8_t values[] = {ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10};

@@ -25,8 +25,8 @@ int main(int argc, char** argv) {
   using namespace std::chrono;
   int rounds = argc > 1 ? parse<int>(argv[1]) : 1000000;
   if (argc > 3 || rounds <= 0) usage();
-  auto seed = argc > 2 ? parse<uint64_t>(argv[2])
-                       : uint64_t(system_clock::now().time_since_epoch().count());
+  auto seed = argc > 2 ? parse<uint32_t>(argv[2])
+                       : uint32_t(system_clock::now().time_since_epoch().count());
   auto start = steady_clock::now();
   auto earnings = simulate(rounds, seed);
   duration<double> elapsed = steady_clock::now() - start;

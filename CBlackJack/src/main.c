@@ -23,7 +23,7 @@ static uint64_t number(const char *arg, uint64_t max) {
 int main(int argc, char **argv) {
   if (argc > 3) usage();
   int rounds = argc > 1 ? number(argv[1], INT_MAX) : 1000000;
-  uint64_t seed = argc > 2 ? number(argv[2], UINT64_MAX) : (uint64_t)time(NULL);
+  uint32_t seed = argc > 2 ? number(argv[2], UINT32_MAX) : (uint32_t)time(NULL);
   if (!rounds) usage();
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);

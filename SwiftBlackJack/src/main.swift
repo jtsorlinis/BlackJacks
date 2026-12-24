@@ -16,7 +16,7 @@ func main() {
           args.dropFirst().allSatisfy(isUnsignedDecimal),
           let rounds = Int(args.count > 1 ? args[1] : "1000000"),
           rounds > 0, rounds <= Int32.max,
-          let seed = UInt64(args.count > 2 ? args[2] : String(time(nil))) else {
+          let seed = UInt32(args.count > 2 ? args[2] : String(time(nil))) else {
         fputs("Usage: SwiftBlackJack [rounds [seed]]\n", stderr)
         exit(1)
     }

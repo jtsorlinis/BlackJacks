@@ -15,7 +15,7 @@ negative sum of the five player balances.
 
 Each executable accepts `[rounds [seed]]`. The default is 1,000,000 rounds.
 Supply a positive round count up to 2,147,483,647 and an optional unsigned
-64-bit decimal seed. Use digits only for both arguments.
+32-bit decimal seed. Use digits only for both arguments.
 For example, these runs play identical deals.
 
 ```sh
@@ -25,10 +25,8 @@ node TSBlackJack/. 1000000 42
 python3 PyBlackJack/main.py 1000000 42
 ```
 
-With a seed, all languages use the same Wyrand stream and Fisher–Yates
-shuffle. Without a seed, Python and TypeScript use their runtime random
-generators and the other ports use time-seeded Wyrand. The seeded paths in
-Python and TypeScript use large integers and cost more than their defaults.
+All languages use the same splitmix32 stream and Fisher–Yates shuffle.
+Without a seed, they start from the clock.
 
 The printed time includes building the lookup tables, shuffling and playing
 the requested rounds. The benchmark also measures process startup and
@@ -79,18 +77,22 @@ it. The extra slot at the end of the shoe makes a final peek safe.
 Drawing states add the hand total to the corresponding base. A soft hand
 adds another `TOTAL_COUNT` so the next draw can adjust the ace if needed.
 
-The seeded shuffle uses [Wyrand](https://github.com/lemire/testingRNG)
-and [multiply-high range reduction](https://github.com/lemire/FastShuffleExperiments).
+The shuffle uses [splitmix32](https://github.com/bryc/code/blob/master/jshash/PRNGs.md)
+and scales each 32-bit number down with a multiply and shift.
 The original simulators dealt from the end of the shoe. These ports read
 forward, so they mirror the swap indices. Python shuffles in the original
 order and reverses the shoe once before dealing.
+
+CPython spends most of its run in the shuffle, because its integer
+arithmetic is slow at this size. Its time says more about that than about
+playing the hands.
 
 These implementation differences had a measurable benefit on an M4 Max.
 Recheck them when changing the shared algorithm or the toolchains.
 
 | Port | Difference |
 | --- | --- |
-| C, C++, Swift | Generate five shuffle indices at a time and apply the swaps in order. |
+| C, C++, Swift | Generate 32 shuffle indices at a time and apply the swaps in order. |
 | Swift | Call the five seats explicitly in deal order. |
 | Rust | Use a `Rank` enum and allocate one draw row per possible byte value. |
 | Go | Look up the number of cards consumed on the first draw in `firstDraw`. |
@@ -114,8 +116,6 @@ python3 verify.py C Rust Node Python # Only the named entries
 
 The checks compare each player's earnings and return, the casino balance and
 the requested round count with results captured from the original C simulator
-at `db22547`. Cases include the four-hand split limit, a shoe change, a
-shuffle retry, halfway rounding and exact stderr output on both sides of
-the progress threshold.
-Python, PyPy, Node and Bun also replay fixed runtime random streams against
-their original default deals without passing a simulator seed.
+at `7a59c32`. Cases include the four-hand split limit, a shoe change,
+halfway rounding and exact stderr output on both sides of the progress
+threshold.

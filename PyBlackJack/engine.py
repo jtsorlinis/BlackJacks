@@ -1,5 +1,4 @@
 import sys
-from random import getrandbits
 
 from tables import (
     ACE, BUST, DOUBLED_OFFSET, HI_LO, HIT_BASE, NATURAL, SPLIT, build_tables,
@@ -9,35 +8,15 @@ PLAYERS, MAX_HANDS, BET = 5, 4, 10
 CARDS, CUT_CARDS = 8 * 52, 52
 ORIGINAL = [ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10] * (CARDS // 13)
 
-SHUFFLE_STEPS = [(i, (i + 1).bit_length()) for i in range(CARDS - 1, 0, -1)]
-
-
-def seeded_shuffle(cards, seed):
-    mask = (1 << 64) - 1
-    for i in range(CARDS - 1, 0, -1):
-        n = i + 1
-        while True:
-            seed = (seed + 0xa0761d6478bd642f) & mask
-            x = seed * (seed ^ 0xe7037ed1a0b428db)
-            scaled = ((x >> 64) ^ (x & mask)) * n
-            low = scaled & mask
-            if low >= n or low >= (1 << 64) % n:
-                break
-        j = scaled >> 64
-        cards[i], cards[j] = cards[j], cards[i]
-    return seed
-
 
 def shuffle(cards, seed):
     cards[:] = ORIGINAL
-    if seed is None:
-        for i, bits in SHUFFLE_STEPS:
-            j = getrandbits(bits)
-            while j > i:
-                j = getrandbits(bits)
-            cards[i], cards[j] = cards[j], cards[i]
-    else:
-        seed = seeded_shuffle(cards, seed)
+    for i in range(CARDS - 1, 0, -1):
+        seed = (seed + 0x9e3779b9) & 0xffffffff
+        t = ((seed ^ (seed >> 16)) * 0x21f0aaad) & 0xffffffff
+        t = ((t ^ (t >> 15)) * 0x735a2d97) & 0xffffffff
+        j = ((t ^ (t >> 15)) * (i + 1)) >> 32
+        cards[i], cards[j] = cards[j], cards[i]
     cards.reverse()
     cards.append(10)
     return seed
@@ -74,7 +53,7 @@ def needs_dealer(score):
     return score > NATURAL and score != DOUBLED_OFFSET
 
 
-def simulate(rounds, seed=None):
+def simulate(rounds, seed):
     strategies, payouts = build_tables()
     earnings = [0] * PLAYERS
     scores = [0] * PLAYERS

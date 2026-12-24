@@ -17,26 +17,6 @@ const values = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10];
 for (let i = 0; i < CARDS; i++) original[CARDS - 1 - i] = values[i % 13];
 original[CARDS] = 10;
 
-function seededShuffle(cards: Uint8Array, seed: bigint): bigint {
-  const mask = (1n << 64n) - 1n;
-  for (let i = 0; i < CARDS - 1; i++) {
-    const n = BigInt(CARDS - i);
-    while (true) {
-      seed = (seed + 0xa0761d6478bd642fn) & mask;
-      const x = seed * (seed ^ 0xe7037ed1a0b428dbn);
-      const scaled = ((x >> 64n) ^ (x & mask)) * n;
-      const lo = scaled & mask;
-      if (lo < n && lo < (1n << 64n) % n) continue;
-      const j = CARDS - 1 - Number(scaled >> 64n);
-      const tmp = cards[i];
-      cards[i] = cards[j];
-      cards[j] = tmp;
-      break;
-    }
-  }
-  return seed;
-}
-
 class Shoe {
   cards = new Uint8Array(CARDS + 1);
   used = 0;
@@ -45,18 +25,21 @@ class Shoe {
   extras = Array.from({ length: PLAYERS * (MAX_HANDS - 1) }, () => ({ seat: 0, score: 0 }));
   extraCount = 0;
 
-  shuffle(seed?: bigint) {
+  shuffle(seed: number) {
     this.used = this.runningCount = 0;
     const cards = this.cards;
     cards.set(original);
-    if (seed !== undefined) return seededShuffle(cards, seed);
     for (let i = 0; i < CARDS - 1; i++) {
-      const j = CARDS - 1 - Math.trunc(Math.random() * (CARDS - i));
+      seed = (seed + 0x9e3779b9) | 0;
+      let t = Math.imul(seed ^ (seed >>> 16), 0x21f0aaad);
+      t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+      t = (t ^ (t >>> 15)) >>> 0;
+      const j = CARDS - 1 - Math.trunc(t * (CARDS - i) / 2 ** 32);
       const tmp = cards[i];
       cards[i] = cards[j];
       cards[j] = tmp;
     }
-    return undefined;
+    return seed;
   }
 
   takeCard() {
@@ -151,7 +134,7 @@ class Shoe {
   }
 }
 
-export function simulate(rounds: number, seed?: bigint) {
+export function simulate(rounds: number, seed: number) {
   const tables = buildTables();
   const shoe = new Shoe();
   const earnings = new Float64Array(PLAYERS);

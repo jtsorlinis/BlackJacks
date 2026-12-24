@@ -21,22 +21,21 @@ COMMANDS = {
     "PyPy": ["pypy3", "PyBlackJack/main.py"],
 }
 
-# Recorded at db22547 by assigning state before the initial CardPile__shuffle.
-# Seed 3477 deals five consecutive eights to seat one, reaching the four-hand limit.
+# Recorded at 7a59c32 by assigning state before the initial CardPile__shuffle.
+# Seed 223375 deals five consecutive eights to seat one, reaching the four-hand limit.
 # Seed 42 crosses its first shuffle boundary between rounds 22 and 23.
-# The last short case forces a rejected first draw by making the RNG input zero.
+# Seed 2 leaves every return in the 400-round case halfway between two hundredths.
 CASES = [
-    (1, 0, [-10, -10, -10, -10, -10]),
-    (1, 3477, [40, 10, 20, 10, 20]),
-    (22, 42, [-95, -40, -95, 0, 15]),
-    (23, 42, [-95, -40, -105, 0, -5]),
-    (400, 42, [-510, -25, -220, -205, -430]),
-    (1000, 42, [-375, -35, -320, -745, -950]),
-    (1001, 42, [-385, -25, -310, -725, -970]),
-    (10007, 2**64 - 1, [3865, 1360, 2500, 1770, 265]),
-    (20001, 6884282663029611473, [1860, 1555, 65, -1530, -1830]),
+    (1, 0, [0, -10, -10, 10, -10]),
+    (1, 223375, [-40, -10, -10, -10, -10]),
+    (22, 42, [-70, 15, 35, 80, 15]),
+    (23, 42, [-80, 5, 25, 70, 5]),
+    (400, 2, [145, -455, 195, -415, 25]),
+    (1000, 42, [670, 295, -595, 190, 240]),
+    (1001, 42, [680, 285, -585, 180, 230]),
+    (10007, 2**32 - 1, [-515, 2340, 3060, 2530, -1050]),
 ]
-LONG_CASE = (1000000, 42, [12525, 15035, 31495, 48550, 39855])
+LONG_CASE = (1000000, 12345, [26200, 16685, 17465, 2320, 4605])
 
 
 def progress(rounds):
@@ -49,8 +48,8 @@ def progress(rounds):
     ).encode()
 
 
-def check_output(command, rounds, expected, cwd=ROOT):
-    result = subprocess.run(command, cwd=cwd, capture_output=True, check=True)
+def check_output(command, rounds, expected):
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, check=True)
     if result.stderr != progress(rounds):
         raise SystemExit(f"{command} produced unexpected progress: {result.stderr!r}")
     lines = result.stdout.decode().splitlines()
@@ -70,41 +69,12 @@ def check(name, rounds, seed, expected):
     check_output(command, rounds, expected)
 
 
-def check_signed_arguments(name):
-    for args in [("+1",), ("-1",), ("1", "+1"), ("1", "-0"), ("1", "-1")]:
+def check_invalid_arguments(name):
+    for args in [("+1",), ("-1",), ("1", "+1"), ("1", "-0"), ("1", "-1"), ("1", str(2**32))]:
         command = [*COMMANDS[name], *args]
         result = subprocess.run(command, cwd=ROOT, capture_output=True)
         if result.returncode == 0 or result.stdout or not result.stderr.startswith(b"Usage:"):
-            raise SystemExit(f"Expected {command} to reject signed arguments with a usage message")
-
-
-def check_default_shuffle(name):
-    # Replay runtime randomness from db22547 without passing a simulator seed.
-    rounds = 10007
-    runtime = COMMANDS[name][0]
-    if name in ("Python", "PyPy"):
-        script = """
-import random, runpy
-random.seed(42)
-runpy.run_path("main.py", run_name="__main__")
-"""
-        command = [runtime, "-c", script, str(rounds)]
-        expected = [595, 2360, 1360, -455, 125]
-        check_output(command, rounds, expected, ROOT / "PyBlackJack")
-    elif name in ("Node", "Bun"):
-        script = """
-let state = 42;
-Math.random = () => {
-  state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-  return state / 4294967296;
-};
-process.argv = ["node", "main.ts", process.argv.at(-1)];
-await import("./main.ts");
-"""
-        flags = ["--input-type=module"] if name == "Node" else []
-        command = [runtime, *flags, "-e", script, str(rounds)]
-        expected = [-1185, 1910, -920, 875, 1170]
-        check_output(command, rounds, expected, ROOT / "TSBlackJack")
+            raise SystemExit(f"Expected {command} to be rejected with a usage message")
 
 
 def main():
@@ -115,10 +85,9 @@ def main():
     for name in args.ports or COMMANDS:
         if name not in COMMANDS:
             parser.error(f"Unknown port {name}")
-        check_signed_arguments(name)
+        check_invalid_arguments(name)
         for case in CASES:
             check(name, *case)
-        check_default_shuffle(name)
         if args.long:
             check(name, *LONG_CASE)
         print(f"{name} passed", flush=True)

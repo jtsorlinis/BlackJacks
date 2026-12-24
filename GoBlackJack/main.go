@@ -13,7 +13,7 @@ func usage() {
 }
 
 func main() {
-	rounds, seed := 1000000, uint64(time.Now().Unix())
+	rounds, seed := 1000000, uint32(time.Now().Unix())
 	if len(os.Args) > 3 {
 		usage()
 	}
@@ -25,11 +25,11 @@ func main() {
 		rounds = int(n)
 	}
 	if len(os.Args) == 3 {
-		var err error
-		seed, err = strconv.ParseUint(os.Args[2], 10, 64)
+		n, err := strconv.ParseUint(os.Args[2], 10, 32)
 		if err != nil {
 			usage()
 		}
+		seed = uint32(n)
 	}
 	start := time.Now()
 	balances := simulate(rounds, seed)

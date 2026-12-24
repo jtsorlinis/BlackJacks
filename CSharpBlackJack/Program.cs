@@ -5,10 +5,10 @@ using CSharpBlackJack;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int rounds = 1_000_000;
-ulong seed = (ulong)DateTime.UtcNow.Ticks;
+uint seed = (uint)DateTime.UtcNow.Ticks;
 if (args.Length > 2 ||
     (args.Length >= 1 && (!int.TryParse(args[0], NumberStyles.None, null, out rounds) || rounds <= 0)) ||
-    (args.Length == 2 && !ulong.TryParse(args[1], NumberStyles.None, null, out seed)))
+    (args.Length == 2 && !uint.TryParse(args[1], NumberStyles.None, null, out seed)))
 {
   Console.Error.WriteLine("Usage: CSharpBlackJack [rounds [seed]]");
   return 1;

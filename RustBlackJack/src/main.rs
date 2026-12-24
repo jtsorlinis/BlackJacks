@@ -26,7 +26,7 @@ fn main() {
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
-                .as_secs()
+                .as_secs() as u32
         },
         parse_unsigned_decimal,
     );

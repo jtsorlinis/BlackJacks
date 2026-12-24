@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math/bits"
 	"os"
 )
 
@@ -19,25 +18,17 @@ type shoe struct {
 	used, runningCount int
 }
 
-func sample(x, n uint64) (uint64, uint64) {
-	hi, lo := bits.Mul64(x, x^0xe7037ed1a0b428db)
-	return bits.Mul64(hi^lo, n)
+func splitmix32(x uint32) uint32 {
+	x = (x ^ x>>16) * 0x21f0aaad
+	x = (x ^ x>>15) * 0x735a2d97
+	return x ^ x>>15
 }
 
-func (s *shoe) shuffle(seed *uint64) {
-	const increment = 0xa0761d6478bd642f
+func (s *shoe) shuffle(seed *uint32) {
 	x := *seed
 	for i := 0; i < cards-1; i++ {
-		n := uint64(cards - i)
-		x += increment
-		index, low := sample(x, n)
-		if low < n {
-			threshold := -n % n
-			for low < threshold {
-				x += increment
-				index, low = sample(x, n)
-			}
-		}
+		x += 0x9e3779b9
+		index := uint64(splitmix32(x)) * uint64(cards-i) >> 32
 		j := cards - 1 - int(index)
 		s.cards[i], s.cards[j] = s.cards[j], s.cards[i]
 	}
@@ -164,7 +155,7 @@ func (s *shoe) playRound(lookup *tables, earnings *[players]int64) {
 	}
 }
 
-func simulate(rounds int, seed uint64) (earnings [players]int64) {
+func simulate(rounds int, seed uint32) (earnings [players]int64) {
 	lookup := newTables()
 	var original shoe
 	ranks := [13]byte{11, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10}

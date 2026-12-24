@@ -27,11 +27,11 @@ struct Engine {
         for i in 0..<cards { original[cards - 1 - i] = values[i % 13] }
     }
 
-    private mutating func shuffle(_ seed: inout UInt64) {
+    private mutating func shuffle(_ seed: inout UInt32) {
         used = 0
         runningCount = 0
         shoe = original
-        var targets = InlineArray<5, Int>(repeating: 0)
+        var targets = InlineArray<32, Int>(repeating: 0)
         for i in stride(from: 0, to: cards - 1, by: targets.count) {
             let size = min(targets.count, cards - 1 - i)
             for k in 0..<size {
@@ -44,14 +44,16 @@ struct Engine {
     }
 
     @inline(__always)
-    private func indexBelow(_ bound: Int, _ seed: inout UInt64) -> Int {
-        let n = UInt64(bound)
-        while true {
-            seed &+= 0xa0761d6478bd642f
-            let x = seed.multipliedFullWidth(by: seed ^ 0xe7037ed1a0b428db)
-            let m = (x.high ^ x.low).multipliedFullWidth(by: n)
-            if m.low >= n || m.low >= (0 &- n) % n { return Int(m.high) }
-        }
+    private func splitmix32(_ seed: inout UInt32) -> UInt32 {
+        seed &+= 0x9e3779b9
+        var t = (seed ^ (seed >> 16)) &* 0x21f0aaad
+        t = (t ^ (t >> 15)) &* 0x735a2d97
+        return t ^ (t >> 15)
+    }
+
+    @inline(__always)
+    private func indexBelow(_ bound: Int, _ seed: inout UInt32) -> Int {
+        Int((UInt64(splitmix32(&seed)) * UInt64(bound)) >> 32)
     }
 
     @inline(__always)
@@ -154,7 +156,7 @@ struct Engine {
         }
     }
 
-    mutating func simulate(_ rounds: Int, _ initialSeed: UInt64) -> [Int] {
+    mutating func simulate(_ rounds: Int, _ initialSeed: UInt32) -> [Int] {
         let interval = rounds > 1000 ? rounds / 100 : 0
         var played = 0, nextProgress = interval, seed = initialSeed
         var earnings = Seats(repeating: 0)

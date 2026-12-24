@@ -22,24 +22,19 @@ internal sealed partial class Engine
     original[Cards] = 10;
   }
 
-  private void Shuffle(ref ulong seed)
+  private void Shuffle(ref uint seed)
   {
     Array.Copy(original, cards, original.Length);
     used = runningCount = 0;
-    ulong x = seed;
+    uint x = seed;
     for (int i = 0; i < Cards - 1; i++)
     {
-      ulong n = (ulong)(Cards - i);
-      while (true)
-      {
-        x += 0xa0761d6478bd642f;
-        ulong high = Math.BigMul(x, x ^ 0xe7037ed1a0b428db, out ulong low);
-        ulong index = Math.BigMul(high ^ low, n, out ulong remainder);
-        if (remainder < n && remainder < (0UL - n) % n) continue;
-        int j = Cards - 1 - (int)index;
-        (cards[i], cards[j]) = (cards[j], cards[i]);
-        break;
-      }
+      x += 0x9e3779b9;
+      uint t = (x ^ (x >> 16)) * 0x21f0aaad;
+      t = (t ^ (t >> 15)) * 0x735a2d97;
+      t ^= t >> 15;
+      int j = Cards - 1 - (int)(((ulong)t * (uint)(Cards - i)) >> 32);
+      (cards[i], cards[j]) = (cards[j], cards[i]);
     }
     seed = x;
   }
@@ -139,7 +134,7 @@ internal sealed partial class Engine
     }
   }
 
-  public long[] Simulate(int rounds, ulong seed)
+  public long[] Simulate(int rounds, uint seed)
   {
     var earnings = new long[Players];
     int interval = rounds > 1000 ? rounds / 100 : 0;

@@ -19,25 +19,22 @@ struct Shoe {
 }
 
 #[inline]
-fn sample(seed: &mut u64, n: u64) -> u128 {
-    *seed = seed.wrapping_add(0xa0761d6478bd642f);
-    let product = u128::from(*seed) * u128::from(*seed ^ 0xe7037ed1a0b428db);
-    let random = (product >> 64) as u64 ^ product as u64;
-    u128::from(random) * u128::from(n)
+fn splitmix32(seed: &mut u32) -> u32 {
+    *seed = seed.wrapping_add(0x9e3779b9);
+    let mut t = (*seed ^ (*seed >> 16)).wrapping_mul(0x21f0aaad);
+    t = (t ^ (t >> 15)).wrapping_mul(0x735a2d97);
+    t ^ (t >> 15)
+}
+
+#[inline]
+fn index_below(seed: &mut u32, n: usize) -> usize {
+    ((u64::from(splitmix32(seed)) * n as u64) >> 32) as usize
 }
 
 impl Shoe {
-    fn shuffle(&mut self, seed: &mut u64) {
+    fn shuffle(&mut self, seed: &mut u32) {
         for i in 0..CARDS - 1 {
-            let n = (CARDS - i) as u64;
-            let mut scaled = sample(seed, n);
-            if (scaled as u64) < n {
-                let threshold = n.wrapping_neg() % n;
-                while (scaled as u64) < threshold {
-                    scaled = sample(seed, n);
-                }
-            }
-            let j = CARDS - 1 - (scaled >> 64) as usize;
+            let j = CARDS - 1 - index_below(seed, CARDS - i);
             self.cards.swap(i, j);
         }
     }
@@ -161,7 +158,7 @@ impl Shoe {
     }
 }
 
-pub fn simulate(rounds: i32, mut seed: u64) -> [i64; PLAYERS] {
+pub fn simulate(rounds: i32, mut seed: u32) -> [i64; PLAYERS] {
     use Rank::*;
 
     let tables = Tables::new();

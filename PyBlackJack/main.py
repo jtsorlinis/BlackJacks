@@ -9,8 +9,8 @@ def main():
     if len(args) > 2 or any(not (s.isascii() and s.isdecimal()) for s in args):
         sys.exit("Usage: main.py [rounds [seed]]")
     rounds = int(args[0]) if args else 1_000_000
-    seed = int(args[1]) if len(args) == 2 else None
-    if not 1 <= rounds <= 0x7fffffff or (seed is not None and seed >= 1 << 64):
+    seed = int(args[1]) if len(args) == 2 else int(time.time())
+    if not 1 <= rounds <= 0x7fffffff or seed > 0xffffffff:
         sys.exit("Usage: main.py [rounds [seed]]")
 
     start = time.perf_counter()
