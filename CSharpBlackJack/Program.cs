@@ -34,8 +34,8 @@ namespace CSharpBlackJack
           Console.Error.Write("\tProgress: " + x * 100 / rounds + "%\r");
 
         table1.StartRound();
-        table1.CheckEarnings();
       }
+      table1.CheckEarnings();
 
       table1.Clear();
 

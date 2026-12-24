@@ -26,7 +26,7 @@ def main():
             print("\tProgress: " + str(x * 100 // rounds) + "%",
                   end="\r", file=sys.stderr, flush=True)
         table1.start_round()
-        table1.check_earnings()
+    table1.check_earnings()
 
     table1.clear()
 

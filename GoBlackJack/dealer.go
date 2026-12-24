@@ -9,7 +9,6 @@ type Dealer struct {
 	MPlayerNum string
 	MHand      []*Card
 	MValue     int32
-	MAces      int32
 	MIsSoft    bool
 }
 
@@ -23,7 +22,6 @@ func NewDealer() *Dealer {
 // ResetHand resets dealer's hand
 func (d *Dealer) ResetHand() {
 	d.MHand = d.MHand[:0]
-	d.MValue = 0
 }
 
 // Print prints the dealers number and hand
@@ -62,7 +60,6 @@ func (d *Dealer) Evaluate() {
 	}
 
 	d.MValue = value
-	d.MAces = aces
 	d.MIsSoft = aces > 0
 }
 

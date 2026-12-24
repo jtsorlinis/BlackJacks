@@ -14,16 +14,15 @@ char* suits[] = {"Clubs", "Hearts", "Spades", "Diamonds"};
 uint32_t state;
 
 // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
-uint32_t splitmix32() {
-  state += 0x9e3779b9;
+uint32_t splitmix32(uint32_t state) {
   uint32_t t = (state ^ (state >> 16)) * 0x21f0aaad;
   t = (t ^ (t >> 15)) * 0x735a2d97;
   return t ^ (t >> 15);
 }
 
 // Scale a 32-bit random number down to 0..s-1
-uint32_t rand_range(uint32_t s) {
-  return ((uint64_t)splitmix32() * s) >> 32;
+uint32_t rand_range(uint32_t state, uint32_t s) {
+  return ((uint64_t)splitmix32(state) * s) >> 32;
 }
 
 void CardPile__init(CardPile* cp, int numdecks) {
@@ -53,10 +52,13 @@ void CardPile__print(CardPile* self) {
 }
 
 void CardPile__shuffle(CardPile* self) {
+  uint32_t next = state;
   for (int i = self->m_cards.size - 1; i > 0; i--) {
-    int j = rand_range(i + 1);
+    next += 0x9e3779b9;
+    int j = rand_range(next, i + 1);
     Card* temp = self->m_cards.items[i];
     self->m_cards.items[i] = self->m_cards.items[j];
     self->m_cards.items[j] = temp;
   }
+  state = next;
 }

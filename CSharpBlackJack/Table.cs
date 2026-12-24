@@ -312,8 +312,7 @@ namespace CSharpBlackJack
     private void CheckPlayerNatural()
     {
       for (var i = 0; i < mPlayers.Count; i++)
-        if (mPlayers[i].mValue == 21 && mPlayers[i].mHand.Count == 2 && !mPlayers[i].HasSplitHistory)
-          mPlayers[i].mHasNatural = true;
+        mPlayers[i].mHasNatural = mPlayers[i].mValue == 21;
     }
 
     private bool CheckDealerNatural()

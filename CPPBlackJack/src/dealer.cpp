@@ -13,7 +13,6 @@ Dealer::Dealer() {
 
 void Dealer::reset_hand() {
   m_hand_.clear();
-  m_value_ = 0;
   m_hide_second_ = true;
 }
 

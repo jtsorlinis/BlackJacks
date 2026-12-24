@@ -1,6 +1,5 @@
 struct Dealer {
     var mValue = 0
-    var mAces = 0
     var mIsSoft = false
     var mHand: [UnsafeMutablePointer<Card>] = []
     let mPlayerNum = "D"
@@ -16,9 +15,6 @@ struct Dealer {
 
     mutating func resetHand() {
         mHand.removeAll(keepingCapacity: true)
-        mValue = 0
-        mAces = 0
-        mIsSoft = false
         mHide = true
     }
 
@@ -52,7 +48,6 @@ struct Dealer {
         }
 
         mValue = value
-        mAces = aces
         mIsSoft = aces > 0
     }
 }

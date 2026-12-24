@@ -11,7 +11,6 @@
     public override void ResetHand()
     {
       mHand.Clear();
-      mValue = 0;
     }
 
     public int UpCard()

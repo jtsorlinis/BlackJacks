@@ -14,7 +14,6 @@ int player_num_count = 0;
 void Player__init(Player* p, int bet_size, Player* split) {
   Vector__init(&p->m_hand, 5);
   p->m_value = 0;
-  p->m_aces = 0;
   p->m_is_soft = false;
   p->m_bet_mult = 1;
   p->m_earnings = 0;
@@ -44,9 +43,6 @@ void Player__double_bet(Player* self) { self->m_bet_mult = 2; }
 
 void Player__reset_hand(Player* self) {
   Vector__clear(&self->m_hand);
-  self->m_value = 0;
-  self->m_aces = 0;
-  self->m_is_soft = false;
   *self->m_split_count = 0;
   self->m_is_done = false;
   self->m_bet_mult = 1;
@@ -101,7 +97,6 @@ void Player__evaluate(Player* self) {
   }
 
   self->m_value = value;
-  self->m_aces = aces;
   self->m_is_soft = aces > 0;
 }
 

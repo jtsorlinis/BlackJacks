@@ -290,9 +290,7 @@ struct Table {
 
     private mutating func checkPlayerNatural() {
         for player in mPlayers.indices {
-            if mPlayers[player].mValue == 21 && mPlayers[player].mHand.count == 2 && !mPlayers[player].hasSplit() {
-                mPlayers[player].mHasNatural = true
-            }
+            mPlayers[player].mHasNatural = mPlayers[player].mValue == 21
         }
     }
 

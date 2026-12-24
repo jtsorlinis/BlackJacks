@@ -369,9 +369,7 @@ impl Table {
 
     fn check_player_natural(&mut self) {
         for player in self.m_players.iter_mut() {
-            if player.m_value == 21 && player.m_hand.len() == 2 && !player.has_split() {
-                player.m_hasnatural = true;
-            }
+            player.m_hasnatural = player.m_value == 21;
         }
     }
 

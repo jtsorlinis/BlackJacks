@@ -14,7 +14,6 @@ type Player struct {
 	MHand       []*Card
 	MValue      int32
 	MEarnings   float64
-	MAces       int32
 	MIsSoft     bool
 	MSplitCount *int32
 	MIsDone     bool
@@ -56,9 +55,6 @@ func (p *Player) DoubleBet() {
 // ResetHand resets the player's hand
 func (p *Player) ResetHand() {
 	p.MHand = p.MHand[:0]
-	p.MValue = 0
-	p.MAces = 0
-	p.MIsSoft = false
 	*p.MSplitCount = 0
 	p.MIsDone = false
 	p.MBetMult = 1
@@ -119,6 +115,5 @@ func (p *Player) Evaluate() {
 	}
 
 	p.MValue = value
-	p.MAces = aces
 	p.MIsSoft = aces > 0
 }

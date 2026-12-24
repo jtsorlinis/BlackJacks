@@ -10,7 +10,6 @@ namespace CSharpBlackJack
     private readonly Table _table;
     public readonly List<Card> mHand;
     public readonly Player mSplitFrom;
-    private int _aces;
     public double mBetMult = 1;
     public double mEarnings;
     public bool mHasNatural;
@@ -20,7 +19,6 @@ namespace CSharpBlackJack
 
     public string mPlayerNum;
     public int mValue;
-    public bool HasSplitHistory => _splitCount[0] > 0;
 
     public Player(Table table = null, Player split = null)
     {
@@ -53,9 +51,6 @@ namespace CSharpBlackJack
     public virtual void ResetHand()
     {
       mHand.Clear();
-      mValue = 0;
-      _aces = 0;
-      mIsSoft = false;
       _splitCount[0] = 0;
       mIsDone = false;
       mBetMult = 1;
@@ -108,7 +103,6 @@ namespace CSharpBlackJack
       }
 
       mValue = value;
-      _aces = aces;
       mIsSoft = aces > 0;
     }
   }

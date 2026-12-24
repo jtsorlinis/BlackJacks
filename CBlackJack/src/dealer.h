@@ -9,7 +9,6 @@ typedef struct Dealer {
   Vector m_hand;
   char* m_player_num;
   int m_value;
-  int m_aces;
   bool m_is_soft;
   bool m_hide;
 } Dealer;

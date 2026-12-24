@@ -34,17 +34,16 @@ impl CardPile {
 
     // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
     #[inline(always)]
-    fn splitmix32(&mut self) -> u32 {
-        self.state = self.state.wrapping_add(0x9e3779b9);
-        let mut t = (self.state ^ (self.state >> 16)).wrapping_mul(0x21f0aaad);
+    fn splitmix32(state: u32) -> u32 {
+        let mut t = (state ^ (state >> 16)).wrapping_mul(0x21f0aaad);
         t = (t ^ (t >> 15)).wrapping_mul(0x735a2d97);
         t ^ (t >> 15)
     }
 
     // Scale a 32-bit random number down to 0..s-1
     #[inline(always)]
-    fn rand_range(&mut self, s: usize) -> usize {
-        ((self.splitmix32() as u64 * s as u64) >> 32) as usize
+    fn rand_range(state: u32, s: usize) -> usize {
+        ((Self::splitmix32(state) as u64 * s as u64) >> 32) as usize
     }
 
     // pub fn print(&self) -> String {
@@ -57,10 +56,13 @@ impl CardPile {
     // }
 
     pub fn shuffle(&mut self) {
+        let mut next = self.state;
         for i in (1..self.m_cards.len()).rev() {
-            let j = self.rand_range(i + 1);
+            next = next.wrapping_add(0x9e3779b9);
+            let j = Self::rand_range(next, i + 1);
             self.m_cards.swap(i, j);
         }
+        self.state = next;
     }
 
     pub fn refresh(&mut self) {

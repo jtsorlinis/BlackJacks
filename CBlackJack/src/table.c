@@ -305,11 +305,8 @@ __attribute__((always_inline)) void Table__dealer_play(Table* self) {
 
 void Table__check_player_natural(Table* self) {
   for (int i = 0; i < self->m_players.size; i++) {
-    if (self->m_players.items[i].m_value == 21 &&
-        self->m_players.items[i].m_hand.size == 2 &&
-        *(self->m_players.items[i].m_split_count) == 0) {
-      self->m_players.items[i].m_has_natural = true;
-    }
+    self->m_players.items[i].m_has_natural =
+        self->m_players.items[i].m_value == 21;
   }
 }
 

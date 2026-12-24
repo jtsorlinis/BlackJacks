@@ -8,7 +8,6 @@ export default class Player {
   declare mHand: Card[];
   declare mValue: number;
   declare mEarnings: number;
-  declare mAces: number;
   declare mIsSoft: boolean;
   declare mSplitCount: { count: number };
   declare mIsDone: boolean;
@@ -23,7 +22,6 @@ export default class Player {
     this.mHand = new Array();
     this.mValue = 0;
     this.mEarnings = 0;
-    this.mAces = 0;
     this.mIsSoft = false;
     this.mSplitCount = { count: 0 };
     this.mIsDone = false;
@@ -55,9 +53,6 @@ export default class Player {
   resetHand(): void {
     // a fresh array beats clearing in place (length = 0): +17% Node, +4% Bun
     this.mHand = new Array();
-    this.mValue = 0;
-    this.mAces = 0;
-    this.mIsSoft = false;
     this.mSplitCount.count = 0;
     this.mIsDone = false;
     this.mBetMult = 1;
@@ -107,9 +102,7 @@ export default class Player {
     let aces = 0;
     for (let i = 0; i < this.mHand.length; i++) {
       value += this.mHand[i].mValue;
-      if (this.mHand[i].mIsAce) {
-        aces++;
-      }
+      aces += this.mHand[i].mIsAce;
     }
 
     while (value > 21 && aces > 0) {
@@ -118,7 +111,6 @@ export default class Player {
     }
 
     this.mValue = value;
-    this.mAces = aces;
     this.mIsSoft = aces > 0;
   }
 }

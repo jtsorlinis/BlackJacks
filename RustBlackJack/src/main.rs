@@ -44,8 +44,8 @@ fn main() {
         }
 
         table1.start_round();
-        table1.check_earnings();
     }
+    table1.check_earnings();
 
     table1.clear();
     for player in table1.m_players.iter() {

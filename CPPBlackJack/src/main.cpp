@@ -35,8 +35,8 @@ int main(const int argc, char* argv[]) {
     }
 
     table1.start_round();
-    table1.check_earnings();
   }
+  table1.check_earnings();
   table1.clear();
 
   for (auto& player : table1.m_players_) {

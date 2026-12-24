@@ -7,7 +7,6 @@ static MAXHANDS: i32 = 4;
 pub struct Player {
     pub m_value: i32,
     pub m_earnings: f64,
-    pub m_aces: i32,
     pub m_issoft: bool,
     pub m_splitcount: Rc<Cell<i32>>,
     pub m_issplithand: bool,
@@ -27,7 +26,6 @@ impl Player {
         Player {
             m_value: 0,
             m_earnings: 0.0,
-            m_aces: 0,
             m_issoft: false,
             m_splitcount: Rc::new(Cell::new(0)),
             m_issplithand: false,
@@ -51,7 +49,6 @@ impl Player {
         Player {
             m_value: 0,
             m_earnings: 0.0,
-            m_aces: 0,
             m_issoft: false,
             m_splitcount: splitcount,
             m_issplithand: true,
@@ -72,9 +69,6 @@ impl Player {
 
     pub fn reset_hand(&mut self) {
         self.m_hand.clear();
-        self.m_value = 0;
-        self.m_aces = 0;
-        self.m_issoft = false;
         self.m_splitcount.set(0);
         self.m_isdone = false;
         self.m_betmult = 1.0;
@@ -84,10 +78,6 @@ impl Player {
 
     pub fn record_split(&self) {
         self.m_splitcount.set(self.m_splitcount.get() + 1);
-    }
-
-    pub fn has_split(&self) -> bool {
-        self.m_splitcount.get() > 0
     }
 
     pub fn can_split(&self) -> i32 {
@@ -149,7 +139,6 @@ impl Player {
             }
 
             self.m_value = value;
-            self.m_aces = aces;
             self.m_issoft = aces > 0;
         }
     }

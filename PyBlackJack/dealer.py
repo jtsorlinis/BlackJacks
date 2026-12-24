@@ -10,7 +10,6 @@ class Dealer(Player):
 
     def reset_hand(self):
         self.hand = []
-        self.value = 0
 
     def up_card(self):
         return self.hand[0].value

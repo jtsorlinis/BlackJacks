@@ -7,13 +7,12 @@ class Player:
         self.hand = []
         self.value = 0
         self.earnings = 0.0
-        self.aces = 0
         self.is_soft = False
         self.split_count = [0]
         self.is_done = False
         self.split_from = split
         self.bet_mult = 1
-        self.has_natural = 0
+        self.has_natural = False
         self.table = table
 
         if table:
@@ -34,13 +33,10 @@ class Player:
 
     def reset_hand(self):
         self.hand = []
-        self.value = 0
-        self.aces = 0
-        self.is_soft = False
         self.split_count[0] = 0
         self.is_done = False
         self.bet_mult = 1
-        self.has_natural = 0
+        self.has_natural = False
         self.initial_bet = self.table.betsize
 
     def can_split(self):
@@ -86,7 +82,6 @@ class Player:
             aces -= 1
 
         self.value = value
-        self.aces = aces
         self.is_soft = aces > 0
 
         return self.value

@@ -5,7 +5,7 @@ export default class Card {
   declare mFaceDown: boolean;
   declare mValue: number;
   declare mCount: number;
-  declare mIsAce: boolean;
+  declare mIsAce: number;
 
   constructor(rank: string, suit: string) {
     this.mRank = rank;
@@ -14,7 +14,7 @@ export default class Card {
     this.mFaceDown = false;
     this.mValue = this.evaluate();
     this.mCount = this.count();
-    this.mIsAce = this.mRank === "A";
+    this.mIsAce = this.mRank === "A" ? 1 : 0;
   }
 
   print(): string {

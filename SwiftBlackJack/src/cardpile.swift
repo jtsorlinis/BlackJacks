@@ -22,8 +22,7 @@ struct CardPile {
 
     // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
     @inline(__always)
-    private mutating func splitMix32() -> UInt32 {
-        state &+= 0x9e3779b9
+    private static func splitMix32(_ state: UInt32) -> UInt32 {
         var t = (state ^ (state >> 16)) &* 0x21f0aaad
         t = (t ^ (t >> 15)) &* 0x735a2d97
         return t ^ (t >> 15)
@@ -31,15 +30,18 @@ struct CardPile {
 
     // Scale a 32-bit random number down to 0..s-1
     @inline(__always)
-    private mutating func randRange(_ s: Int) -> Int {
-        return Int((UInt64(splitMix32()) * UInt64(s)) >> 32)
+    private static func randRange(_ state: UInt32, _ s: Int) -> Int {
+        return Int((UInt64(splitMix32(state)) * UInt64(s)) >> 32)
     }
 
     mutating func shuffle() {
+        var next = state
         for i in stride(from: mCards.count - 1, to: 0, by: -1) {
-            let j = randRange(i + 1)
+            next &+= 0x9e3779b9
+            let j = CardPile.randRange(next, i + 1)
             mCards.swapAt(i, j)
         }
+        state = next
     }
 
     mutating func refresh() {

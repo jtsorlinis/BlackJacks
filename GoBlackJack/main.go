@@ -40,8 +40,8 @@ func main() {
 		}
 
 		table1.StartRound()
-		table1.CheckEarnings()
 	}
+	table1.CheckEarnings()
 	table1.clear()
 
 	for _, player := range table1.MPlayers {

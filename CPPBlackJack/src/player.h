@@ -15,7 +15,6 @@ class Player {
   std::vector<Card*> m_hand_;
   int m_value_;
   double m_earnings_;
-  int m_aces_;
   bool m_is_soft_;
   std::shared_ptr<int> m_split_count_;
   bool m_is_done_;

@@ -2,7 +2,6 @@ use crate::card::Card;
 
 pub struct Dealer {
     pub m_value: i32,
-    pub m_aces: i32,
     pub m_issoft: bool,
     pub m_hand: Vec<*mut Card>,
     pub m_playernum: String,
@@ -13,7 +12,6 @@ impl Dealer {
     pub fn new() -> Dealer {
         Dealer {
             m_value: 0,
-            m_aces: 0,
             m_issoft: false,
             m_hand: Vec::<*mut Card>::with_capacity(5),
             m_playernum: "D".to_owned(),
@@ -27,9 +25,6 @@ impl Dealer {
 
     pub fn reset_hand(&mut self) {
         self.m_hand.clear();
-        self.m_value = 0;
-        self.m_aces = 0;
-        self.m_issoft = false;
         self.m_hide = true;
     }
 
@@ -76,7 +71,6 @@ impl Dealer {
             }
 
             self.m_value = value;
-            self.m_aces = aces;
             self.m_issoft = aces > 0;
         }
     }

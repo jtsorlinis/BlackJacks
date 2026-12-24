@@ -9,7 +9,6 @@ export default class Dealer extends Player {
 
   resetHand(): void {
     this.mHand = new Array();
-    this.mValue = 0;
   }
 
   upCard(): number {

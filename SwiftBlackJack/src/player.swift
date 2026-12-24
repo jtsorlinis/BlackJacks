@@ -7,7 +7,6 @@ final class SplitCount {
 struct Player {
     var mValue = 0
     var mEarnings = 0.0
-    var mAces = 0
     var mIsSoft = false
     let mSplitCount: SplitCount
     let mIsSplitHand: Bool
@@ -43,9 +42,6 @@ struct Player {
 
     mutating func resetHand() {
         mHand.removeAll(keepingCapacity: true)
-        mValue = 0
-        mAces = 0
-        mIsSoft = false
         mSplitCount.count = 0
         mIsDone = false
         mBetMult = 1
@@ -55,10 +51,6 @@ struct Player {
 
     func recordSplit() {
         mSplitCount.count += 1
-    }
-
-    func hasSplit() -> Bool {
-        mSplitCount.count > 0
     }
 
     func canSplit() -> Int {
@@ -100,7 +92,6 @@ struct Player {
         }
 
         mValue = value
-        mAces = aces
         mIsSoft = aces > 0
     }
 }

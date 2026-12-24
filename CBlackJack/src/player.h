@@ -8,7 +8,6 @@
 typedef struct Player {
   Vector m_hand;
   bool m_is_split_hand;
-  int m_aces;
   int* m_split_count;
   double m_bet_mult;
   double m_earnings;

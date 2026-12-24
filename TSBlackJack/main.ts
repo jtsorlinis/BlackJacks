@@ -38,8 +38,8 @@ while (x++ < Rounds) {
   }
 
   t.startRound();
-  t.checkEarnings();
 }
+t.checkEarnings();
 
 t.clear();
 

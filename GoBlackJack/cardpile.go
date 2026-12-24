@@ -8,16 +8,15 @@ import (
 var state = uint32(time.Now().Unix())
 
 // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
-func splitmix32() uint32 {
-	state += 0x9e3779b9
+func splitmix32(state uint32) uint32 {
 	t := (state ^ (state >> 16)) * 0x21f0aaad
 	t = (t ^ (t >> 15)) * 0x735a2d97
 	return t ^ (t >> 15)
 }
 
 // Scale a 32-bit random number down to 0..s-1
-func rand_range(s uint64) uint64 {
-	return uint64(splitmix32()) * s >> 32
+func rand_range(state uint32, s uint64) uint64 {
+	return uint64(splitmix32(state)) * s >> 32
 }
 
 // CardPile class
@@ -49,11 +48,14 @@ func (c *CardPile) Print() string {
 
 // Shuffle the cards
 func (c *CardPile) Shuffle() {
-	var i = uint64(len(c.MCards) - 1)
-	for ; i > 0; i-- {
-		j := rand_range(i + 1)
-		c.MCards[i], c.MCards[j] = c.MCards[j], c.MCards[i]
+	cards := c.MCards
+	next := state
+	for i := uint64(len(cards) - 1); i > 0; i-- {
+		next += 0x9e3779b9
+		j := rand_range(next, i+1)
+		cards[i], cards[j] = cards[j], cards[i]
 	}
+	state = next
 }
 
 // Refresh the cardpile

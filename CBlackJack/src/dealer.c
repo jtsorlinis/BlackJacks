@@ -9,14 +9,12 @@ void Dealer__init(Dealer* d) {
   Vector__init(&d->m_hand, 5);
   d->m_player_num = "D";
   d->m_value = 0;
-  d->m_aces = 0;
   d->m_is_soft = 0;
   d->m_hide = true;
 }
 
 void Dealer__reset_hand(Dealer* self) {
   Vector__clear(&self->m_hand);
-  self->m_value = 0;
   self->m_hide = true;
 }
 
@@ -38,7 +36,6 @@ void Dealer__evaluate(Dealer* self) {
   }
 
   self->m_value = value;
-  self->m_aces = aces;
   self->m_is_soft = aces > 0;
 }
 

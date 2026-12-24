@@ -33,8 +33,8 @@ func main() {
         }
 
         table1.startRound()
-        table1.checkEarnings()
     }
+    table1.checkEarnings()
 
     table1.clear()
 

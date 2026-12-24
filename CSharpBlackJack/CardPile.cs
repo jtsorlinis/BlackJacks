@@ -13,9 +13,8 @@ namespace CSharpBlackJack
 
     // From https://github.com/bryc/code/blob/master/jshash/PRNGs.md
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint splitMix32()
+    private static uint splitMix32(uint state)
     {
-      state += 0x9e3779b9;
       var t = (state ^ (state >> 16)) * 0x21f0aaad;
       t = (t ^ (t >> 15)) * 0x735a2d97;
       return t ^ (t >> 15);
@@ -23,9 +22,9 @@ namespace CSharpBlackJack
 
     // Scale a 32-bit random number down to 0..s-1
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint randRange(uint s)
+    private static uint randRange(uint state, uint s)
     {
-      return (uint)(((ulong)splitMix32() * s) >> 32);
+      return (uint)(((ulong)splitMix32(state) * s) >> 32);
     }
 
     public List<Card> mCards = new();
@@ -57,11 +56,14 @@ namespace CSharpBlackJack
     {
       // Fisher Yates
       Span<Card> cardsSpan = CollectionsMarshal.AsSpan(mCards);
-      for (var i = mCards.Count - 1; i > 0; i--)
+      var next = state;
+      for (var i = cardsSpan.Length - 1; i > 0; i--)
       {
-        int j = (int)randRange((uint)i + 1);
+        next += 0x9e3779b9;
+        int j = (int)randRange(next, (uint)i + 1);
         (cardsSpan[i], cardsSpan[j]) = (cardsSpan[j], cardsSpan[i]);
       }
+      state = next;
     }
   }
 }

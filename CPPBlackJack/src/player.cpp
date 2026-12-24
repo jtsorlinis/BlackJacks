@@ -10,7 +10,6 @@ Player::Player(Table* table, Player* split)
   m_hand_.reserve(5);
   m_value_ = 0;
   m_earnings_ = 0;
-  m_aces_ = 0;
   m_is_soft_ = false;
   m_is_done_ = false;
   m_split_from_ = nullptr;
@@ -38,9 +37,6 @@ void Player::double_bet() { m_bet_mult_ = 2; }
 
 void Player::reset_hand() {
   m_hand_.clear();
-  m_value_ = 0;
-  m_aces_ = 0;
-  m_is_soft_ = false;
   *m_split_count_ = 0;
   m_is_done_ = false;
   m_bet_mult_ = 1;
@@ -97,7 +93,6 @@ int Player::evaluate() {
   }
 
   m_value_ = value;
-  m_aces_ = aces;
   m_is_soft_ = aces > 0;
 
   return m_value_;

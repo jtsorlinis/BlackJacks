@@ -30,8 +30,8 @@ int main(int argc, char const *argv[]) {
     }
 
     Table__start_round(t);
-    Table__check_earnings(t);
   }
+  Table__check_earnings(t);
 
   Table__clear(t);
 

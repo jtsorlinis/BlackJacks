@@ -324,13 +324,7 @@ export default class Table {
 
   checkPlayerNatural(): void {
     for (let i = 0; i < this.mPlayers.length; i++) {
-      if (
-        this.mPlayers[i].mValue === 21 &&
-        this.mPlayers[i].mHand.length === 2 &&
-        this.mPlayers[i].mSplitCount.count === 0
-      ) {
-        this.mPlayers[i].mHasNatural = true;
-      }
+      this.mPlayers[i].mHasNatural = this.mPlayers[i].mValue === 21;
     }
   }
 
