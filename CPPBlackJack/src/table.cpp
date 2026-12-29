@@ -335,36 +335,26 @@ void Table::check_earnings() {
                   << " with a natural 21\n";
       }
       mult = 1.5;
-    } else if (player.m_value_ > 21) {
-      if (verbose) {
-        std::cout << "Player " << player.m_player_num_ << " Busts and Loses "
-                  << static_cast<int>(player.m_bet_mult_ *
-                                      player.m_initial_bet_)
-                  << "\n";
-      }
-      mult = -1;
-    } else if (m_dealer_.m_value_ > 21 ||
-               player.m_value_ > m_dealer_.m_value_) {
-      if (verbose) {
-        std::cout << "Player " << player.m_player_num_ << " Wins "
-                  << static_cast<int>(player.m_bet_mult_ *
-                                      player.m_initial_bet_)
-                  << "\n";
-      }
-      mult = 1;
-    } else if (player.m_value_ == m_dealer_.m_value_) {
-      if (verbose) {
-        std::cout << "Player " << player.m_player_num_ << " Draws\n";
-      }
-      mult = 0;
     } else {
+      const int value = player.m_value_;
+      const int dealer = m_dealer_.m_value_;
+      // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+      int result = (value > dealer) - (value < dealer);
+      result = dealer > 21 ? 1 : result;
+      result = value > 21 ? -1 : result;
       if (verbose) {
-        std::cout << "Player " << player.m_player_num_ << " Loses "
-                  << static_cast<int>(player.m_bet_mult_ *
-                                      player.m_initial_bet_)
-                  << "\n";
+        const int bet =
+            static_cast<int>(player.m_bet_mult_ * player.m_initial_bet_);
+        std::cout << "Player " << player.m_player_num_;
+        if (value > 21) {
+          std::cout << " Busts and Loses " << bet << "\n";
+        } else if (result == 0) {
+          std::cout << " Draws\n";
+        } else {
+          std::cout << (result > 0 ? " Wins " : " Loses ") << bet << "\n";
+        }
       }
-      mult = -1;
+      mult = result;
     }
     casino_earnings += player.settle(mult);
   }

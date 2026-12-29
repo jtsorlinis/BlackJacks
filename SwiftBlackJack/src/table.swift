@@ -331,26 +331,24 @@ struct Table {
                     print("Player \(mPlayers[player].mPlayerNum) Wins \(Int(1.5 * mPlayers[player].mBetMult * Double(mPlayers[player].mInitialBet))) with a natural 21")
                 }
                 mult = 1.5
-            } else if mPlayers[player].mValue > 21 {
-                if verbose {
-                    print("Player \(mPlayers[player].mPlayerNum) Busts and Loses \(Int(mPlayers[player].mBetMult * Double(mPlayers[player].mInitialBet)))")
-                }
-                mult = -1
-            } else if mDealer.mValue > 21 || mPlayers[player].mValue > mDealer.mValue {
-                if verbose {
-                    print("Player \(mPlayers[player].mPlayerNum) Wins \(Int(mPlayers[player].mBetMult * Double(mPlayers[player].mInitialBet)))")
-                }
-                mult = 1
-            } else if mPlayers[player].mValue == mDealer.mValue {
-                if verbose {
-                    print("Player \(mPlayers[player].mPlayerNum) Draws")
-                }
-                mult = 0
             } else {
+                let value = mPlayers[player].mValue
+                let dealer = mDealer.mValue
+                // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+                var result = (value - dealer).signum()
+                result = dealer > 21 ? 1 : result
+                result = value > 21 ? -1 : result
                 if verbose {
-                    print("Player \(mPlayers[player].mPlayerNum) Loses \(Int(mPlayers[player].mBetMult * Double(mPlayers[player].mInitialBet)))")
+                    let bet = Int(mPlayers[player].mBetMult * Double(mPlayers[player].mInitialBet))
+                    if value > 21 {
+                        print("Player \(mPlayers[player].mPlayerNum) Busts and Loses \(bet)")
+                    } else if result == 0 {
+                        print("Player \(mPlayers[player].mPlayerNum) Draws")
+                    } else {
+                        print("Player \(mPlayers[player].mPlayerNum) \(result > 0 ? "Wins" : "Loses") \(bet)")
+                    }
                 }
-                mult = -1
+                mult = Double(result)
             }
             casinoEarnings += mPlayers[player].settle(mult)
         }

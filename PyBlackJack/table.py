@@ -309,37 +309,22 @@ class Table:
                         + " with a natural 21"
                     )
                 mult = 1.5
-            elif player.value > 21:
-                if VERBOSE:
-                    print(
-                        "Player "
-                        + str(player.player_num)
-                        + " Busts and Loses "
-                        + str(int(player.bet_mult * player.initial_bet))
-                    )
-                mult = -1
-            elif self.dealer.value > 21 or player.value > self.dealer.value:
-                if VERBOSE:
-                    print(
-                        "Player "
-                        + str(player.player_num)
-                        + " Wins "
-                        + str(int(player.bet_mult * player.initial_bet))
-                    )
-                mult = 1
-            elif player.value == self.dealer.value:
-                if VERBOSE:
-                    print("Player " + str(player.player_num) + " Draws")
-                mult = 0
             else:
+                value = player.value
+                dealer = self.dealer.value
+                # 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+                mult = (value > dealer) - (value < dealer)
+                mult = 1 if dealer > 21 else mult
+                mult = -1 if value > 21 else mult
                 if VERBOSE:
-                    print(
-                        "Player "
-                        + str(player.player_num)
-                        + " Loses "
-                        + str(int(player.bet_mult * player.initial_bet))
-                    )
-                mult = -1
+                    bet = str(int(player.bet_mult * player.initial_bet))
+                    if value > 21:
+                        print("Player " + str(player.player_num) + " Busts and Loses " + bet)
+                    elif mult == 0:
+                        print("Player " + str(player.player_num) + " Draws")
+                    else:
+                        outcome = " Wins " if mult > 0 else " Loses "
+                        print("Player " + str(player.player_num) + outcome + bet)
             casino_earnings += player.settle(mult)
         self.casino_earnings = casino_earnings
         if VERBOSE:

@@ -353,31 +353,22 @@ namespace CSharpBlackJack
                               (int)(1.5 * mPlayers[i].mBetMult * mPlayers[i].mInitialBet) + " with a natural 21");
           mult = 1.5;
         }
-        else if (mPlayers[i].mValue > 21)
-        {
-          if (Program.Verbose)
-            Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Busts and Loses " +
-                              (int)(mPlayers[i].mBetMult * mPlayers[i].mInitialBet));
-          mult = -1;
-        }
-        else if (_dealer.mValue > 21 || mPlayers[i].mValue > _dealer.mValue)
-        {
-          if (Program.Verbose)
-            Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Wins " +
-                              (int)(mPlayers[i].mBetMult * mPlayers[i].mInitialBet));
-          mult = 1;
-        }
-        else if (mPlayers[i].mValue == _dealer.mValue)
-        {
-          if (Program.Verbose) Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Draws");
-          mult = 0;
-        }
         else
         {
+          var value = mPlayers[i].mValue;
+          var dealer = _dealer.mValue;
+          // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+          var result = Math.Sign(value - dealer);
+          result = dealer > 21 ? 1 : result;
+          result = value > 21 ? -1 : result;
           if (Program.Verbose)
-            Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Loses " +
-                              (int)(mPlayers[i].mBetMult * mPlayers[i].mInitialBet));
-          mult = -1;
+          {
+            var bet = (int)(mPlayers[i].mBetMult * mPlayers[i].mInitialBet);
+            if (value > 21) Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Busts and Loses " + bet);
+            else if (result == 0) Console.WriteLine("Player " + mPlayers[i].mPlayerNum + " Draws");
+            else Console.WriteLine("Player " + mPlayers[i].mPlayerNum + (result > 0 ? " Wins " : " Loses ") + bet);
+          }
+          mult = result;
         }
 
         casinoEarnings += mPlayers[i].Settle(mult);

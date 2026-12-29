@@ -370,41 +370,26 @@ export default class Table {
           );
         }
         mult = 1.5;
-      } else if (player.mValue > 21) {
-        if (this.mVerbose) {
-          console.log(
-            `Player ${player.mPlayerNum} Busts and Loses ${Math.trunc(
-              player.mBetMult * player.mInitialBet
-            )}`
-          );
-        }
-        mult = -1;
-      } else if (
-        this.mDealer.mValue > 21 ||
-        player.mValue > this.mDealer.mValue
-      ) {
-        if (this.mVerbose) {
-          console.log(
-            `Player ${player.mPlayerNum} Wins ${Math.trunc(
-              player.mBetMult * player.mInitialBet
-            )}`
-          );
-        }
-        mult = 1;
-      } else if (player.mValue === this.mDealer.mValue) {
-        if (this.mVerbose) {
-          console.log(`Player ${player.mPlayerNum} Draws`);
-        }
-        mult = 0;
       } else {
+        const value = player.mValue;
+        const dealer = this.mDealer.mValue;
+        // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+        let result = Number(value > dealer) - Number(value < dealer);
+        result = dealer > 21 ? 1 : result;
+        result = value > 21 ? -1 : result;
         if (this.mVerbose) {
-          console.log(
-            `Player ${player.mPlayerNum} Loses ${Math.trunc(
-              player.mBetMult * player.mInitialBet
-            )}`
-          );
+          const bet = Math.trunc(player.mBetMult * player.mInitialBet);
+          if (value > 21) {
+            console.log(`Player ${player.mPlayerNum} Busts and Loses ${bet}`);
+          } else if (result === 0) {
+            console.log(`Player ${player.mPlayerNum} Draws`);
+          } else {
+            console.log(
+              `Player ${player.mPlayerNum} ${result > 0 ? "Wins" : "Loses"} ${bet}`
+            );
+          }
         }
-        mult = -1;
+        mult = result;
       }
       casinoEarnings += player.settle(mult);
     }

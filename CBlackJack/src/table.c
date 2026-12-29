@@ -344,25 +344,25 @@ __attribute__((always_inline)) void Table__finish_round(Table* self) {
         printf("Player %s Wins %d with a natural 21\n", player->m_player_num,
                (int)(1.5 * player->m_bet_mult * player->m_initial_bet));
       mult = 1.5;
-    } else if (player->m_value > 21) {
-      if (verbose)
-        printf("Player %s Busts and Loses %d\n", player->m_player_num,
-               (int)(player->m_bet_mult * player->m_initial_bet));
-      mult = -1;
-    } else if (self->m_dealer.m_value > 21 ||
-               player->m_value > self->m_dealer.m_value) {
-      if (verbose)
-        printf("Player %s Wins %d\n", player->m_player_num,
-               (int)(player->m_bet_mult * player->m_initial_bet));
-      mult = 1;
-    } else if (player->m_value == self->m_dealer.m_value) {
-      if (verbose) printf("Player %s Draws\n", player->m_player_num);
-      mult = 0;
     } else {
-      if (verbose)
-        printf("Player %s Loses %d\n", player->m_player_num,
-               (int)(player->m_bet_mult * player->m_initial_bet));
-      mult = -1;
+      const int value = player->m_value;
+      const int dealer = self->m_dealer.m_value;
+      // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+      int result = (value > dealer) - (value < dealer);
+      result = dealer > 21 ? 1 : result;
+      result = value > 21 ? -1 : result;
+      if (verbose) {
+        const int bet = (int)(player->m_bet_mult * player->m_initial_bet);
+        if (value > 21) {
+          printf("Player %s Busts and Loses %d\n", player->m_player_num, bet);
+        } else if (result == 0) {
+          printf("Player %s Draws\n", player->m_player_num);
+        } else {
+          printf("Player %s %s %d\n", player->m_player_num,
+                 result > 0 ? "Wins" : "Loses", bet);
+        }
+      }
+      mult = result;
     }
     casino_earnings += Player__settle(player, mult);
   }

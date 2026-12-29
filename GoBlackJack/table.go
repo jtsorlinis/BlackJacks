@@ -337,26 +337,35 @@ func (t *Table) finishRound() {
 				fmt.Println("Player " + player.MPlayerNum + " Wins " + fmt.Sprint(int32(1.5*player.MBetMult*float64(player.MInitialBet))) + " with a natural 21")
 			}
 			mult = 1.5
-		} else if player.MValue > 21 {
-			if verbose {
-				fmt.Println("Player " + player.MPlayerNum + " Busts and Loses " + fmt.Sprint(int32(player.MBetMult*float64(player.MInitialBet))))
-			}
-			mult = -1
-		} else if t.MDealer.MValue > 21 || player.MValue > t.MDealer.MValue {
-			if verbose {
-				fmt.Println("Player " + player.MPlayerNum + " Wins " + fmt.Sprint(int32(player.MBetMult*float64(player.MInitialBet))))
-			}
-			mult = 1
-		} else if player.MValue == t.MDealer.MValue {
-			if verbose {
-				fmt.Println("Player " + player.MPlayerNum + " Draws")
-			}
-			mult = 0
 		} else {
-			if verbose {
-				fmt.Println("Player " + player.MPlayerNum + " Loses " + fmt.Sprint(int32(player.MBetMult*float64(player.MInitialBet))))
+			value, dealer := player.MValue, t.MDealer.MValue
+			// 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+			result := int32(0)
+			if value > dealer {
+				result = 1
 			}
-			mult = -1
+			if value < dealer {
+				result = -1
+			}
+			if dealer > 21 {
+				result = 1
+			}
+			if value > 21 {
+				result = -1
+			}
+			if verbose {
+				bet := fmt.Sprint(int32(player.MBetMult * float64(player.MInitialBet)))
+				if value > 21 {
+					fmt.Println("Player " + player.MPlayerNum + " Busts and Loses " + bet)
+				} else if result > 0 {
+					fmt.Println("Player " + player.MPlayerNum + " Wins " + bet)
+				} else if result == 0 {
+					fmt.Println("Player " + player.MPlayerNum + " Draws")
+				} else {
+					fmt.Println("Player " + player.MPlayerNum + " Loses " + bet)
+				}
+			}
+			mult = float64(result)
 		}
 		casinoEarnings += player.Settle(mult)
 	}

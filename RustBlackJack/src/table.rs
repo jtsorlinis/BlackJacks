@@ -418,38 +418,25 @@ impl Table {
                     );
                 }
                 1.5
-            } else if player.m_value > 21 {
-                if VERBOSE {
-                    println!(
-                        "Player {} Busts and Loses {}",
-                        player.m_playernum,
-                        (player.m_betmult * player.m_initialbet as f64) as i32
-                    );
-                }
-                -1.0
-            } else if self.m_dealer.m_value > 21 || player.m_value > self.m_dealer.m_value {
-                if VERBOSE {
-                    println!(
-                        "Player {} Wins {}",
-                        player.m_playernum,
-                        (player.m_betmult * player.m_initialbet as f64) as i32
-                    )
-                }
-                1.0
-            } else if player.m_value == self.m_dealer.m_value {
-                if VERBOSE {
-                    println!("Player {} Draws", player.m_playernum)
-                }
-                0.0
             } else {
+                let value = player.m_value;
+                let dealer = self.m_dealer.m_value;
+                // 1 win, 0 draw, -1 lose. Branch-free because the outcome is random
+                let mut result = (value - dealer).signum();
+                result = if dealer > 21 { 1 } else { result };
+                result = if value > 21 { -1 } else { result };
                 if VERBOSE {
-                    println!(
-                        "Player {} Loses {}",
-                        player.m_playernum,
-                        (player.m_betmult * player.m_initialbet as f64) as i32
-                    )
+                    let bet = (player.m_betmult * player.m_initialbet as f64) as i32;
+                    if value > 21 {
+                        println!("Player {} Busts and Loses {}", player.m_playernum, bet);
+                    } else if result == 0 {
+                        println!("Player {} Draws", player.m_playernum);
+                    } else {
+                        let outcome = if result > 0 { "Wins" } else { "Loses" };
+                        println!("Player {} {} {}", player.m_playernum, outcome, bet);
+                    }
                 }
-                -1.0
+                result as f64
             };
             casino_earnings += player.settle(mult);
         }
