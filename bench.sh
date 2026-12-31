@@ -53,7 +53,6 @@ hyperfine --warmup 1 --min-runs 3 -L num_rounds $ROUNDS --export-json results.js
 -n Node "node TSBlackJack/. {num_rounds}" \
 -n Bun "bun TSBlackJack/main.ts {num_rounds}" \
 -n "Bun (AOT)" "TSBlackJack/TSBlackJack {num_rounds}" \
--n PyPy "pypy3 PyBlackJack/main.py {num_rounds}" \
 -n Python "python3 PyBlackJack/main.py {num_rounds}" \
 || exit 1
 
