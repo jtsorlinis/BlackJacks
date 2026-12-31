@@ -18,7 +18,6 @@ COMMANDS = {
     "Bun": ["bun", "TSBlackJack/main.ts"],
     "Bun-AOT": ["TSBlackJack/TSBlackJack"],
     "Python": ["python3", "PyBlackJack/main.py"],
-    "PyPy": ["pypy3", "PyBlackJack/main.py"],
 }
 
 # Recorded at 7a59c32 by assigning state before the initial CardPile__shuffle.

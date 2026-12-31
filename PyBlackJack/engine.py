@@ -10,16 +10,6 @@ SWAPS, SEED_STEP, MASK = CARDS - 1, 0x9e3779b9, 0xffffffff
 ORIGINAL = [ACE, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10] * (CARDS // 13)
 
 
-def random_numbers(seed):
-    numbers = [0] * SWAPS
-    for i in range(SWAPS):
-        seed = (seed + SEED_STEP) & MASK
-        t = ((seed ^ (seed >> 16)) * 0x21f0aaad) & MASK
-        t = ((t ^ (t >> 15)) * 0x735a2d97) & MASK
-        numbers[i] = t ^ (t >> 15)
-    return numbers
-
-
 def pack(numbers):
     return sum(number << 64 * i for i, number in enumerate(numbers))
 
@@ -28,16 +18,12 @@ ONES, MASKS = pack([1] * SWAPS), pack([MASK] * SWAPS)
 STEPS = pack([(i + 1) * SEED_STEP & MASK for i in range(SWAPS)])
 
 
-def packed_random_numbers(seed):
+def random_numbers(seed):
     t = (seed * ONES + STEPS) & MASKS
     t = ((t ^ ((t >> 16) & MASKS)) * 0x21f0aaad) & MASKS
     t = ((t ^ ((t >> 15) & MASKS)) * 0x735a2d97) & MASKS
     t ^= (t >> 15) & MASKS
     return memoryview(t.to_bytes(8 * SWAPS, "little")).cast("Q")
-
-
-if sys.implementation.name == "cpython":
-    random_numbers = packed_random_numbers
 
 
 def shuffle(seed):

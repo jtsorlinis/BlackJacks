@@ -112,10 +112,9 @@ The original simulators dealt from the end of the shoe. These ports read
 forward, so they mirror the swap indices. Python shuffles in the original
 order and reverses the shoe once before dealing.
 
-CPython's integer arithmetic is slow at this size, so it packs a whole shoe of
-random numbers into one large integer and computes them together. PyPy
-compiles the plain loop and is much slower with large integers, so it uses
-the loop. Both produce the same numbers.
+Python's integer arithmetic is slow at this size, so it packs a whole shoe of
+random numbers into one large integer and computes them together. This
+produces the same numbers as the plain loop in the other ports.
 
 These implementation differences had a measurable benefit on an M4 Max.
 Recheck them when changing the shared algorithm or the toolchains.
@@ -139,7 +138,7 @@ are in each language's README.
 After building, run the following from the repository root.
 
 ```sh
-python3 verify.py                    # All 12 benchmark entries
+python3 verify.py                    # All 11 benchmark entries
 python3 verify.py --long             # Also compare one million seeded rounds
 python3 verify.py C Rust Node Python # Only the named entries
 ```
