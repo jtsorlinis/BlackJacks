@@ -2,6 +2,11 @@
 
 ROUNDS='1000000'
 
+echo "Building AsmBlackJack"
+cd AsmBlackJack
+xmake -y
+cd ..
+
 echo "Building CBlackJack"
 cd CBlackJack
 xmake -y
@@ -20,7 +25,7 @@ cd ..
 
 echo "Building GoBlackJack"
 cd GoBlackJack
-go build
+GOEXPERIMENT=simd go build
 cd ..
 
 echo "Building RustBlackJack"
@@ -43,6 +48,7 @@ cd ..
 export NODE_COMPILE_CACHE="$(mktemp -d)"
 
 hyperfine --warmup 1 --min-runs 3 -L num_rounds $ROUNDS --export-json results.json \
+-n Assembly "AsmBlackJack/build/bin/AsmBlackJack {num_rounds}" \
 -n C "CBlackJack/build/bin/CBlackJack {num_rounds}" \
 -n C++ "CPPBlackJack/build/bin/CPPBlackJack {num_rounds}" \
 -n Rust "RustBlackJack/target/release/rust_black_jack {num_rounds}" \

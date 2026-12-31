@@ -1,14 +1,13 @@
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
-#include <iomanip>
-#include <iostream>
+#include <cstdio>
 #include <string_view>
 
 #include "engine.h"
 
 [[noreturn]] static void usage() {
-  std::cerr << "Usage: CPPBlackJack [rounds [seed]]\n";
+  std::fputs("Usage: CPPBlackJack [rounds [seed]]\n", stderr);
   std::exit(EXIT_FAILURE);
 }
 
@@ -28,15 +27,14 @@ int main(int argc, char** argv) {
   auto seed = argc > 2 ? parse<uint32_t>(argv[2])
                        : uint32_t(system_clock::now().time_since_epoch().count());
   auto start = steady_clock::now();
-  auto earnings = simulate(rounds, seed);
+  int64_t earnings[SEATS];
+  simulate(rounds, seed, earnings);
   duration<double> elapsed = steady_clock::now() - start;
-  int64_t casino = 0;
-  std::cout << std::fixed << std::setprecision(2);
-  for (int i = 0; i < PLAYERS; ++i) {
+  long long casino = 0;
+  for (int i = 0; i < SEATS; ++i) {
     casino -= earnings[i];
-    std::cout << "Player " << i + 1 << " earnings: " << earnings[i]
-              << "\t\tReturn: " << earnings[i] / (double(rounds) * BET) * 100 << "%\n";
+    std::printf("Player %d earnings: %lld\t\tReturn: %.2f%%\n", i + 1, (long long)earnings[i],
+                earnings[i] / (double(rounds) * int(BET)) * 100);
   }
-  std::cout << "Casino earnings: " << casino << "\nPlayed " << rounds
-            << " rounds in " << std::setprecision(3) << elapsed.count() << " seconds\n";
+  std::printf("Casino earnings: %lld\nPlayed %d rounds in %.3f seconds\n", casino, rounds, elapsed.count());
 }

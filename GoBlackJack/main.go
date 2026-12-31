@@ -1,14 +1,15 @@
+//go:build goexperiment.simd
+
 package main
 
 import (
-	"fmt"
 	"os"
 	"strconv"
 	"time"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: GoBlackJack [rounds [seed]]")
+	os.Stderr.WriteString("Usage: GoBlackJack [rounds [seed]]\n")
 	os.Exit(1)
 }
 
@@ -35,9 +36,16 @@ func main() {
 	balances := simulate(rounds, seed)
 	elapsed := time.Since(start)
 	var casino int64
+	out := make([]byte, 0, 512)
 	for i, amount := range balances {
 		casino -= amount
-		fmt.Printf("Player %d earnings: %d\t\tReturn: %.2f%%\n", i+1, amount, float64(amount)/(float64(rounds)*bet)*100)
+		out = strconv.AppendInt(append(out, "Player "...), int64(i+1), 10)
+		out = strconv.AppendInt(append(out, " earnings: "...), amount, 10)
+		out = strconv.AppendFloat(append(out, "\t\tReturn: "...), float64(amount)/(float64(rounds)*bet)*100, 'f', 2, 64)
+		out = append(out, "%\n"...)
 	}
-	fmt.Printf("Casino earnings: %d\nPlayed %d rounds in %.3f seconds\n", casino, rounds, elapsed.Seconds())
+	out = strconv.AppendInt(append(out, "Casino earnings: "...), casino, 10)
+	out = strconv.AppendInt(append(out, "\nPlayed "...), int64(rounds), 10)
+	out = strconv.AppendFloat(append(out, " rounds in "...), elapsed.Seconds(), 'f', 3, 64)
+	os.Stdout.Write(append(out, " seconds\n"...))
 }

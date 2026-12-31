@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 COMMANDS = {
+    "Asm": ["AsmBlackJack/build/bin/AsmBlackJack"],
     "C": ["CBlackJack/build/bin/CBlackJack"],
     "C++": ["CPPBlackJack/build/bin/CPPBlackJack"],
     "Rust": ["RustBlackJack/target/release/rust_black_jack"],

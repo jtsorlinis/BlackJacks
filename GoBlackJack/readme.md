@@ -1,5 +1,5 @@
 To run:
 
 ```
-go run .
+GOEXPERIMENT=simd go run .
 ```

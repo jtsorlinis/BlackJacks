@@ -27,12 +27,12 @@ int main(int argc, char **argv) {
   if (!rounds) usage();
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);
-  int64_t balances[PLAYERS] = {0};
+  int64_t balances[SEATS] = {0};
   simulate(rounds, seed, balances);
   clock_gettime(CLOCK_MONOTONIC, &end);
 
   int64_t casino = 0;
-  for (int i = 0; i < PLAYERS; i++) {
+  for (int i = 0; i < SEATS; i++) {
     int64_t earnings = balances[i];
     casino -= earnings;
     printf("Player %d earnings: %" PRId64 "\t\tReturn: %.2f%%\n",

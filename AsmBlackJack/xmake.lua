@@ -1,0 +1,5 @@
+target("AsmBlackJack")
+set_kind("binary")
+add_files("src/*.s")
+add_includedirs("src")
+set_targetdir("./build/bin")
